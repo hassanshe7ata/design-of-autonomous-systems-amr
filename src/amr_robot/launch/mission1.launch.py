@@ -34,8 +34,7 @@ from launch.substitutions import (
     EnvironmentVariable,
     LaunchConfiguration,
     PathJoinSubstitution,
-    PythonExpression,
-)
+    )
 
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
@@ -84,6 +83,12 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('gui')),
     )
 
+    # URDF is plain XML: fill in the installed config path (no absolute
+    # paths in the source tree).
+    with open(os.path.join(pkg_amr_robot, 'urdf', 'amr_robot.urdf')) as f:
+        robot_description = f.read().replace(
+            '__CONFIG_DIR__', os.path.join(pkg_amr_robot, 'config'))
+
     # Publishes the robot description (latched) and TF for fixed joints.
     # Namespaced "amr" so it matches the controller manager namespace
     # (robot_description and joint_states both live under /amr/...).
@@ -94,10 +99,7 @@ def generate_launch_description():
         output='screen',
         parameters=[{
             'use_sim_time': True,
-            'robot_description': open(
-                os.path.join(pkg_amr_robot, 'urdf', 'amr_robot.urdf'),
-                'r',
-            ).read(),
+            'robot_description': robot_description,
         }],
     )
 
@@ -144,7 +146,8 @@ def generate_launch_description():
         ],
     )
 
-    # Bridges: simulation clock + camera image (gz -> ROS).
+    # Bridges: simulation clock + camera + IMU + ground-truth poses (gz -> ROS).
+    # Ground truth (/amr/ground_truth) is only used for evaluation.
     # Robot velocity / odometry flow through ros2_control (diff_drive
     # controller), not through gz topics.
     bridge = Node(
@@ -153,6 +156,8 @@ def generate_launch_description():
         arguments=[
             '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
             '/amr/camera@sensor_msgs/msg/Image[gz.msgs.Image',
+            '/amr/imu@sensor_msgs/msg/Imu[gz.msgs.IMU',
+            '/amr/ground_truth@nav_msgs/msg/Odometry[gz.msgs.Odometry',
         ],
         output='screen',
     )
@@ -181,45 +186,23 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}],
     )
 
-    # Which lane controller runs (both gated by enable_pid:=true):
-    #   controller:=pid           -> pid_controller.py (default)
-    #   controller:=pure_pursuit  -> pure_pursuit_controller.py
-    # enable_pid:=false lets manual tests (cmd_vel teleop) run without
-    # a lane controller fighting for the same topic.
-    use_pid = IfCondition(PythonExpression([
-        "'", LaunchConfiguration('enable_pid'), "' == 'true' and '",
-        LaunchConfiguration('controller'), "' == 'pid'",
-    ]))
-    use_pure_pursuit = IfCondition(PythonExpression([
-        "'", LaunchConfiguration('enable_pid'), "' == 'true' and '",
-        LaunchConfiguration('controller'), "' == 'pure_pursuit'",
-    ]))
-
-    pid_controller = Node(
+    # Lane controller (camera lane estimate + IMU heading -> cmd_vel).
+    # enable_controller:=false lets manual tests (drive_test.py) run
+    # without the controller fighting for cmd_vel.
+    lane_controller = Node(
         package='amr_robot',
-        executable='pid_controller.py',
+        executable='lane_controller.py',
         output='screen',
         parameters=[{'use_sim_time': True}],
-        condition=use_pid,
-    )
-
-    pure_pursuit_controller = Node(
-        package='amr_robot',
-        executable='pure_pursuit_controller.py',
-        output='screen',
-        parameters=[{'use_sim_time': True}],
-        condition=use_pure_pursuit,
+        condition=IfCondition(LaunchConfiguration('enable_controller')),
     )
 
     return LaunchDescription([
         DeclareLaunchArgument('gui', default_value='false',
                               description='Open the Gazebo GUI window'),
-        DeclareLaunchArgument('enable_pid', default_value='true',
+        DeclareLaunchArgument('enable_controller', default_value='true',
                               description='Start the lane controller node'),
-        DeclareLaunchArgument(
-            'controller', default_value='pid',
-            description='Lane controller: pid or pure_pursuit'),
-        DeclareLaunchArgument('start_x', default_value='0.0',
+        DeclareLaunchArgument('start_x', default_value='-4.8',
                               description='Initial robot x [m]'),
         DeclareLaunchArgument('start_y', default_value='0.0',
                               description='Initial robot y [m]'),
@@ -238,6 +221,5 @@ def generate_launch_description():
         gz_spawn_entity,
         bridge,
         lane_detector,
-        pid_controller,
-        pure_pursuit_controller,
+        lane_controller,
     ])
