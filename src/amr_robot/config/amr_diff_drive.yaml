@@ -1,0 +1,54 @@
+# ros2_control configuration for the AMR.
+#
+# In ROS 2 Jazzy + gz_ros2_control the controller_manager runs INSIDE
+# Gazebo Sim (created by the GazeboSimROS2ControlPlugin embedded in the
+# URDF), namespaced under /amr. The /**/ wildcards make each section
+# match regardless of namespace (same pattern as the official
+# gz_ros2_control demos).
+
+/**/controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+/**/diff_drive_base_controller:
+  ros__parameters:
+    type: diff_drive_controller/DiffDriveController
+
+    # --- Differential-drive kinematics (must match the URDF) ---
+    left_wheel_names: ["left_wheel_joint"]
+    right_wheel_names: ["right_wheel_joint"]
+    wheel_separation: 0.21   # m, distance between the two wheel centers
+    wheel_radius: 0.04       # m
+
+    wheel_separation_multiplier: 1.0
+    left_wheel_radius_multiplier: 1.0
+    right_wheel_radius_multiplier: 1.0
+
+    # --- Odometry ---
+    publish_rate: 50.0       # Hz
+    odom_frame_id: odom
+    base_frame_id: chassis
+    open_loop: false         # use measured wheel states, not commands
+    enable_odom_tf: true     # broadcast odom -> chassis transform
+    # Default would prefix frames with the controller namespace
+    # (amr/odom -> amr/chassis), which would disconnect them from the
+    # robot_state_publisher frames (chassis -> wheels).
+    tf_frame_prefix_enable: false
+
+    # --- Command input ---
+    cmd_vel_timeout: 0.5     # s, stop wheels if no command arrives
+    # Jazzy diff_drive_controller always uses TwistStamped on ~/cmd_vel
+    use_stamped_vel: true
+
+    # --- Velocity / acceleration limits ---
+    linear.x.max_velocity: 1.0
+    linear.x.min_velocity: -1.0
+    linear.x.max_acceleration: 1.0
+    linear.x.min_acceleration: -1.0
+    angular.z.max_velocity: 1.0
+    angular.z.min_velocity: -1.0
+    angular.z.max_acceleration: 5.0
+    angular.z.min_acceleration: -5.0
