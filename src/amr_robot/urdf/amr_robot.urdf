@@ -203,38 +203,6 @@
   </gazebo>
 
   <!-- ===================================================================
-       IMU at the chassis origin (z up, x forward).  Used for heading
-       stabilization (yaw / yaw rate).  Needs gz-sim-imu-system in the
-       world.  Bridged to /amr/imu (sensor_msgs/Imu).
-       =================================================================== -->
-  <gazebo reference="chassis">
-    <sensor name="amr_imu" type="imu">
-      <topic>/amr/imu</topic>
-      <gz_frame_id>chassis</gz_frame_id>
-      <update_rate>100</update_rate>
-      <always_on>true</always_on>
-      <imu>
-        <angular_velocity>
-          <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev></noise></z>
-        </angular_velocity>
-      </imu>
-    </sensor>
-  </gazebo>
-
-  <!-- Ground-truth pose from the simulator (evaluation only, never used
-       by the controller).  Bridged to /amr/ground_truth. -->
-  <gazebo>
-    <plugin filename="gz-sim-odometry-publisher-system"
-            name="gz::sim::systems::OdometryPublisher">
-      <odom_frame>world</odom_frame>
-      <robot_base_frame>amr_robot</robot_base_frame>
-      <odom_topic>/amr/ground_truth</odom_topic>
-      <odom_publish_frequency>50</odom_publish_frequency>
-      <dimensions>2</dimensions>
-    </plugin>
-  </gazebo>
-
-  <!-- ===================================================================
        ros2_control hardware: the GazeboSimSystem plugin is loaded by the
        GazeboSimROS2ControlPlugin below (controller_manager runs inside
        gz sim, namespaced /amr).
@@ -270,9 +238,32 @@
       <ros>
         <namespace>amr</namespace>
       </ros>
-      <!-- __CONFIG_DIR__ is replaced with the installed config path by
-           the launch file (this URDF is plain XML, no xacro). -->
-      <parameters>__CONFIG_DIR__/amr_diff_drive.yaml</parameters>
+      <!-- NOTE: absolute path on purpose -- this URDF is read as plain
+           XML (no xacro), so $(find amr_robot) would NOT be expanded and
+           Gazebo would crash trying to open it as a params file. -->
+      <parameters>/home/hassan-m-shehata/Desktop/Design of Autonomous Systems/project/install/amr_robot/share/amr_robot/config/amr_diff_drive.yaml</parameters>
+    </plugin>
+  </gazebo>
+
+  <!-- IMU (heading), bridged to /amr/imu. -->
+  <gazebo reference="chassis">
+    <sensor name="amr_imu" type="imu">
+      <topic>/amr/imu</topic>
+      <gz_frame_id>chassis</gz_frame_id>
+      <update_rate>100</update_rate>
+      <always_on>true</always_on>
+    </sensor>
+  </gazebo>
+
+  <!-- Ground-truth pose from the simulator (evaluation only). -->
+  <gazebo>
+    <plugin filename="gz-sim-odometry-publisher-system"
+            name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>world</odom_frame>
+      <robot_base_frame>amr_robot</robot_base_frame>
+      <odom_topic>/amr/ground_truth</odom_topic>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <dimensions>2</dimensions>
     </plugin>
   </gazebo>
 

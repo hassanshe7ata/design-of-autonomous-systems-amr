@@ -8,11 +8,13 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
-# Python nodes (lane detection, lane controller, manual drive test)
+# Python nodes (lane detection, PID / pure pursuit, manual drive test)
 install(
   PROGRAMS
     scripts/lane_detector.py
-    scripts/lane_controller.py
+    scripts/pid_controller.py
+    scripts/pure_pursuit_controller.py
+    scripts/two_loop_controller.py
     scripts/drive_test.py
     scripts/evaluate_run.py
   DESTINATION lib/${PROJECT_NAME}

@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Pure-pursuit lane controller: vision bearing -> wheel commands.
+
+Separate node from pid_controller.py.  mission1.launch.py selects which
+one runs via controller:=pid | pure_pursuit (both gated by enable_pid).
+
+Subscribes:
+    /amr/lane_error   std_msgs/Float32   vision cross-track proxy (-1..1)
+                                           e > 0 -> lane RIGHT of image centre
+
+Publishes:
+    /amr/diff_drive_base_controller/cmd_vel  geometry_msgs/TwistStamped
+
+Why not the single-loop PID here:
+    Image error already contains heading AND lateral offset.  A D-term on
+    that mixed signal under start_yaw can dominate and drive the wrong
+    way (observed: pegged left while the yellow line was on the right).
+    Pure pursuit steers toward the bearing of the lane centre with no
+    derivative kick — no second loop, no odom double-count of heading.
+
+Pure pursuit (straight lane):
+    # Bearing of the lane centre from the pinhole model.
+    # e > 0 => lane on the right => bearing < 0 (right of nose).
+    bearing = -atan(e * cx / f_px)
+    # Angle to a virtual point at lookahead distance Ld on that bearing.
+    alpha   = bearing          # negative => aim right
+    omega   = 2 * v * sin(alpha) / Ld
+                               # curvature * speed; alpha<0 => right turn
+
+For small e this is still ~proportional to e (gain = 2 v cx / (f Ld)),
+but without Kd*de/dt so yaw transients cannot reverse the command.
+
+Signs (ROS: +angular.z = CCW = left):
+    e > 0 (lane right of image) -> alpha < 0 -> omega < 0 -> turn right.
+"""
+
+import math
+import time
+
+from geometry_msgs.msg import TwistStamped
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import Float32
+
+# --- geometry (must match amr_robot.urdf camera) ---------------------
+IMAGE_WIDTH = 640.0
+HORIZONTAL_FOV = 1.396  # rad (~80 deg)
+FOCAL_PX = (IMAGE_WIDTH / 2.0) / math.tan(HORIZONTAL_FOV / 2.0)  # ~381
+CX = IMAGE_WIDTH / 2.0
+
+# --- pure-pursuit params --------------------------------------------
+LOOKAHEAD_LD = 0.60     # m: virtual path point ahead of the robot
+FORWARD_SPEED = 0.9634  # m/s cruise when aligned
+SLOWDOWN = 0.5          # cut speed up to 50 % at full vision error
+STEER_LIMIT = 1.0       # rad/s clamp on angular.z
+WARMUP_TIME = 1.0       # s: hold zero cmd after spawn drop
+
+# --- signal conditioning --------------------------------------------
+ALPHA_E = 0.80          # EMA on vision error (no D term at all)
+CONTROL_RATE = 20.0     # Hz
+STALE_TIMEOUT = 0.5     # s without lane error -> stop
+
+
+class PurePursuitController(Node):
+    def __init__(self):
+        super().__init__('pure_pursuit_controller')
+
+        self.error = 0.0
+        self.last_error_time = None
+        self.e_f = 0.0
+        self.start_time = time.monotonic()
+
+        self.create_subscription(
+            Float32, '/amr/lane_error', self.on_error, 10)
+        self.cmd_pub = self.create_publisher(
+            TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', 10)
+        self.create_timer(1.0 / CONTROL_RATE, self.on_timer)
+
+        self.get_logger().info(
+            f'Pure pursuit started (Ld={LOOKAHEAD_LD} m, '
+            f'v={FORWARD_SPEED} m/s, f_px={FOCAL_PX:.1f}, no D-term)')
+
+    def on_error(self, msg: Float32) -> None:
+        self.error = float(msg.data)
+        self.last_error_time = time.monotonic()
+
+    def on_timer(self) -> None:
+        now = time.monotonic()
+        cmd = TwistStamped()
+        cmd.header.stamp = self.get_clock().now().to_msg()
+        cmd.header.frame_id = 'odom'
+
+        if now - self.start_time < WARMUP_TIME:
+            self.cmd_pub.publish(cmd)
+            return
+
+        if (self.last_error_time is None
+                or now - self.last_error_time > STALE_TIMEOUT):
+            self.e_f = 0.0
+            self.cmd_pub.publish(cmd)
+            return
+
+        if not math.isfinite(self.error):
+            self.e_f = 0.0
+            self.cmd_pub.publish(cmd)
+            return
+
+        self.e_f += ALPHA_E * (self.error - self.e_f)
+
+        # Bearing of lane centre: e>0 (lane right) -> negative (right).
+        bearing = -math.atan(self.e_f * CX / FOCAL_PX)
+
+        # omega = v * curvature, curvature = 2 sin(alpha) / Ld
+        steer = (2.0 * FORWARD_SPEED * math.sin(bearing)) / LOOKAHEAD_LD
+        steer = max(-STEER_LIMIT, min(STEER_LIMIT, steer))
+
+        speed = FORWARD_SPEED * (1.0 - SLOWDOWN * abs(self.e_f))
+
+        cmd.twist.linear.x = float(max(0.0, speed))
+        cmd.twist.angular.z = float(steer)
+        self.cmd_pub.publish(cmd)
+
+
+def main():
+    rclpy.init()
+    node = PurePursuitController()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

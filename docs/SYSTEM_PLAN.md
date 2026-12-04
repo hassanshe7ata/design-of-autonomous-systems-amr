@@ -1,5 +1,7 @@
 # AMR System Plan
 
+> History and early design notes. Current state: PROJECT_STATUS.md.
+
 ## Goal
 Simulation-first autonomous mobile robot (MCT443): lane following + obstacle avoidance, then micro-ROS firmware.
 
