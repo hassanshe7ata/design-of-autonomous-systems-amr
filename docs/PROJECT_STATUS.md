@@ -11,7 +11,7 @@ tested on this model.
 
 ## Robot model (smolGlitch)
 
-- Source: SolidWorks export in `urdf/Car.SLDASM` (not tracked). Meshes are
+- Source: SolidWorks export in `urdf.zip` (not tracked). Meshes are
   in `src/amr_robot/meshes`; the chassis mesh is split to colour it (blue
   acrylic front and back, black elsewhere). Front = the panel with the
   speaker-style holes.
@@ -61,8 +61,6 @@ unknown and the robot stays stopped.
 
 ## Fixed
 
-- **start_yaw wrong-direction bug (old model):** the caster used `<mu>`,
-  which Gazebo ignored, so it dragged.
 - **Environment:** `package.xml` lacked the `ament_cmake` build type export.
 - **Double robot / jumping poses:** leftover `gz sim` processes. Use `./stop.sh`.
 
@@ -70,7 +68,6 @@ unknown and the robot stays stopped.
 
 IMU, ground-truth topic, `two_loop_controller.py`, `evaluate_run.py`,
 `env.sh`, `build.sh`, `stop.sh`, `camera.sh`, git repository (local).
-Branch `rewrite-ground-plane` keeps an unused alternative detector/controller.
 
 ## Open
 
@@ -80,6 +77,8 @@ Branch `rewrite-ground-plane` keeps an unused alternative detector/controller.
   version mismatch), so Gazebo cannot render on the NVIDIA GPU until reboot.
   Results were rendered with Mesa on the Intel GPU, using a copy of the launch
   file without `--headless-rendering`.
-- Task 2, obstacle sensor, wheel-encoder localization write-up, hardware.
+- Task 2 (two lanes, obstacles at 4 m and 8 m, lane switching): not started.
+- Obstacle sensor, wheel-encoder localization write-up, hardware (see
+  `SIM2REAL.md`).
 - README, report, video, responsibility sheet.
 - URDF absolute config path.

@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
   smolGlitch: 4 mecanum wheels driven as a differential robot, from the SolidWorks export in
-  urdf/Car.SLDASM (meshes copied to meshes/).
+  urdf.zip (meshes copied to meshes/).
   Frame "chassis": on the floor, centered between the four wheels,
   x forward, y left, z up.
   Size 37 x 27 x 24 cm, wheel radius 4.6 cm, wheelbase 28 cm, track width (left-right wheel centres) 22.25 cm.
