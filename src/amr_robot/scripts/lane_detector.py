@@ -5,6 +5,10 @@ Subscribes:
     /amr/camera       sensor_msgs/Image  (rgb8, 640x480, 30 Hz)
 Publishes:
     /amr/lane_error   std_msgs/Float32   (-1..1, NaN = lane LOST)
+    /amr/lane_pose    geometry_msgs/Vector3Stamped, only for fresh detections
+                      x = lane center Y beside the robot origin [m, + left]
+                      y = lane direction relative to the robot [rad, + CCW]
+                      z = tapes used (2, or 1 = less reliable)
     /amr/camera_debug sensor_msgs/Image  (annotated copy for tuning)
 
 Error convention:
@@ -30,6 +34,7 @@ Algorithm (works with the robot up to ~40 cm off the lane center):
 import math
 
 import cv2
+from geometry_msgs.msg import Vector3Stamped
 import numpy as np
 import rclpy
 from rclpy.node import Node
@@ -46,7 +51,7 @@ CAM_HFOV = 1.396        # rad
 TAPE_SPACING = 0.45     # m between tape centers (40 cm lane + 5 cm tape)
 SPACING_TOL = 0.08      # m
 ANGLE_TOL = 0.2         # rad, max angle between the two tape lines
-LOOKAHEAD = 0.60        # m, default of the 'lookahead' parameter
+LOOKAHEAD = 0.45        # m, default of the 'lookahead' parameter
 
 # --- detection ------------------------------------------------------------
 BRIGHTNESS_THRESHOLD = 60   # max channel below this = black tape
@@ -71,6 +76,8 @@ class LaneDetector(Node):
         self.invalid_count = INVALID_HOLD_FRAMES + 1
         self.create_subscription(Image, '/amr/camera', self.on_image, 10)
         self.error_pub = self.create_publisher(Float32, '/amr/lane_error', 10)
+        self.pose_pub = self.create_publisher(
+            Vector3Stamped, '/amr/lane_pose', 10)
         self.debug_pub = self.create_publisher(Image, '/amr/camera_debug', 10)
         self.get_logger().info('Lane detector started (waiting for images)')
 
@@ -127,7 +134,7 @@ class LaneDetector(Node):
         return lines
 
     def lane_center(self, lines):
-        """Lane center Y at the lookahead distance, or None."""
+        """(center Y at the lookahead distance, slope, tapes used), or None."""
         ys = [a + b * self.lookahead for a, b, *_ in lines]
         pairs = []
         for i in range(len(lines)):
@@ -137,16 +144,20 @@ class LaneDetector(Node):
                     continue
                 spacing = abs(ys[i] - ys[j]) * math.cos(0.5 * (h1 + h2))
                 if abs(spacing - TAPE_SPACING) <= SPACING_TOL:
-                    pairs.append((abs(spacing - TAPE_SPACING), 0.5 * (ys[i] + ys[j])))
+                    pairs.append((abs(spacing - TAPE_SPACING),
+                                  0.5 * (ys[i] + ys[j]),
+                                  0.5 * (lines[i][1] + lines[j][1])))
         if pairs:
-            return min(pairs)[1]
+            return (*min(pairs)[1:], 2)
         if self.prev_center is None or not lines:
             return None      # a single tape is ambiguous without history
         a, b, *_ = max(lines, key=lambda line: line[2])
         half = 0.5 * TAPE_SPACING * math.hypot(1.0, b)
         y = a + b * self.lookahead
         center = min((y - half, y + half), key=lambda c: abs(c - self.prev_center))
-        return center if abs(center - self.prev_center) < 0.15 else None
+        if abs(center - self.prev_center) >= 0.15:
+            return None
+        return center, b, 1
 
     def on_image(self, msg: Image) -> None:
         if msg.encoding not in ('rgb8', 'bgr8'):
@@ -160,9 +171,17 @@ class LaneDetector(Node):
 
         mask = img[self.top:].max(axis=2) < BRIGHTNESS_THRESHOLD
         lines = self.find_lines(mask)
-        center = self.lane_center(lines)
+        found = self.lane_center(lines)
 
-        if center is not None:
+        if found is not None:
+            center, slope, tapes = found
+            pose = Vector3Stamped()
+            pose.header.stamp = msg.header.stamp
+            pose.header.frame_id = 'chassis'
+            pose.vector.x = float(center - slope * self.lookahead)
+            pose.vector.y = math.atan(slope)
+            pose.vector.z = float(tapes)
+            self.pose_pub.publish(pose)
             self.invalid_count = 0
             self.prev_center = center
             error = -(center / self.lookahead) * self.focal / (msg.width / 2.0)

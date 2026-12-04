@@ -15,6 +15,8 @@ install(
     scripts/pid_controller.py
     scripts/pure_pursuit_controller.py
     scripts/two_loop_controller.py
+    scripts/imu_noise.py
+    scripts/state_estimator.py
     scripts/drive_test.py
     scripts/evaluate_run.py
   DESTINATION lib/${PROJECT_NAME}

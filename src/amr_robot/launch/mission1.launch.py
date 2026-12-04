@@ -17,6 +17,9 @@ Important (ROS 2 Jazzy / gz_ros2_control architecture):
 """
 
 import os
+import re
+import subprocess
+import tempfile
 
 from ament_index_python.packages import get_package_share_directory
 
@@ -39,6 +42,25 @@ from launch.substitutions import (
 
 from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
+
+
+def mecanum_sdf(urdf_path):
+    """Convert the URDF to SDF with the roller friction fixed in the chassis.
+
+    A wheel's fdir1 (roller direction) must not rotate with the wheel.  SDF
+    expresses that with gz:expressed_in, which the URDF converter drops.
+    """
+    sdf = subprocess.run(['gz', 'sdf', '-p', urdf_path], check=True,
+                         capture_output=True, text=True).stdout
+    sdf = sdf[sdf.index('<sdf'):]
+    sdf = sdf.replace('<sdf ', "<sdf xmlns:gz='http://gazebosim.org/schema' ", 1)
+    sdf, count = re.subn(r'<fdir1>', "<fdir1 gz:expressed_in='chassis'>", sdf)
+    if count != 4:
+        raise RuntimeError(f'expected 4 wheel fdir1 entries, found {count}')
+    with tempfile.NamedTemporaryFile(
+            'w', prefix='amr_robot_', suffix='.sdf', delete=False) as f:
+        f.write(sdf)
+    return f.name
 
 
 def generate_launch_description():
@@ -84,6 +106,8 @@ def generate_launch_description():
         condition=IfCondition(LaunchConfiguration('gui')),
     )
 
+    urdf_path = os.path.join(pkg_amr_robot, 'urdf', 'amr_robot.urdf')
+
     # Publishes the robot description (latched) and TF for fixed joints.
     # Namespaced "amr" so it matches the controller manager namespace
     # (robot_description and joint_states both live under /amr/...).
@@ -94,14 +118,11 @@ def generate_launch_description():
         output='screen',
         parameters=[{
             'use_sim_time': True,
-            'robot_description': open(
-                os.path.join(pkg_amr_robot, 'urdf', 'amr_robot.urdf'),
-                'r',
-            ).read(),
+            'robot_description': open(urdf_path, 'r').read(),
         }],
     )
 
-    # One-shot: converts the URDF into a Gazebo entity named "amr_robot".
+    # One-shot: spawns the robot (SDF made from the URDF) as "amr_robot".
     # Exits as soon as the entity is created -> used to sequence the
     # controller spawners below.  Initial pose comes from launch args so
     # tests can start offset from the lane center.
@@ -111,7 +132,7 @@ def generate_launch_description():
         namespace='amr',
         output='screen',
         arguments=[
-            '-topic', 'robot_description',
+            '-file', mecanum_sdf(urdf_path),
             '-name', 'amr_robot',
             '-x', LaunchConfiguration('start_x'),
             '-y', LaunchConfiguration('start_y'),
@@ -152,7 +173,7 @@ def generate_launch_description():
         arguments=[
             '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock',
             '/amr/camera@sensor_msgs/msg/Image[gz.msgs.Image',
-            '/amr/imu@sensor_msgs/msg/Imu[gz.msgs.IMU',
+            '/amr/imu_raw@sensor_msgs/msg/Imu[gz.msgs.IMU',
             '/amr/ground_truth@nav_msgs/msg/Odometry[gz.msgs.Odometry',
         ],
         output='screen',
@@ -173,15 +194,36 @@ def generate_launch_description():
         )
     )
 
+    # Cheap-IMU model: /amr/imu_raw (ideal) -> /amr/imu (noisy, drifting).
+    imu_noise = Node(
+        package='amr_robot',
+        executable='imu_noise.py',
+        output='screen',
+        parameters=[{'use_sim_time': True}],
+    )
+
+    # Hook for the Kalman filter (passes the lane error through for now).
+    state_estimator = Node(
+        package='amr_robot',
+        executable='state_estimator.py',
+        output='screen',
+        parameters=[{'use_sim_time': True}],
+        condition=IfCondition(LaunchConfiguration('estimator')),
+    )
+    error_topic = PythonExpression([
+        "'/amr/lane_error_filtered' if '", LaunchConfiguration('estimator'),
+        "' == 'true' else '/amr/lane_error'",
+    ])
+
     # Tuning profile (config/tuning_<name>.yaml), shared by the lane
-    # detector and pure pursuit.  pid / two_loop were tuned with the
-    # detector lookahead of the smooth profile, so they always get it.
+    # detector and pure pursuit.  pid / two_loop are not tuned and always
+    # get the default (robust) detector lookahead.
     tuning_file = PathJoinSubstitution([
         FindPackageShare('amr_robot'), 'config',
         PythonExpression([
             "'tuning_' + ('", LaunchConfiguration('tuning'), "' if '",
             LaunchConfiguration('controller'),
-            "' == 'pure_pursuit' else 'smooth') + '.yaml'",
+            "' == 'pure_pursuit' else 'robust') + '.yaml'",
         ]),
     ])
 
@@ -231,15 +273,18 @@ def generate_launch_description():
         package='amr_robot',
         executable='pure_pursuit_controller.py',
         output='screen',
-        parameters=[{'use_sim_time': True}, tuning_file],
+        parameters=[{'use_sim_time': True, 'error_topic': error_topic},
+                    tuning_file],
         condition=use_pure_pursuit,
     )
 
     return LaunchDescription([
         DeclareLaunchArgument('gui', default_value='false',
                               description='Open the Gazebo GUI window'),
-        DeclareLaunchArgument('tuning', default_value='fast',
-                              description='Pure pursuit tuning profile: fast or smooth'),
+        DeclareLaunchArgument('tuning', default_value='robust',
+                              description='Pure pursuit tuning profile in config/tuning_<name>.yaml'),
+        DeclareLaunchArgument('estimator', default_value='false',
+                              description='Route the lane error through state_estimator.py'),
         DeclareLaunchArgument('enable_pid', default_value='true',
                               description='Start the lane controller node'),
         DeclareLaunchArgument(
@@ -264,6 +309,8 @@ def generate_launch_description():
         gz_spawn_entity,
         bridge,
         lane_detector,
+        imu_noise,
+        state_estimator,
         pid_controller,
         pure_pursuit_controller,
         two_loop_controller,

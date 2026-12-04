@@ -16,8 +16,9 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `controller` | `pure_pursuit` | `pure_pursuit`, `two_loop` or `pid` |
-| `tuning` | `fast` | `fast` or `smooth` pure pursuit profile (see TUNING.md) |
+| `controller` | `pure_pursuit` | `pure_pursuit` (`two_loop`, `pid`: untuned) |
+| `tuning` | `robust` | file `config/tuning_<name>.yaml` (see TUNING.md) |
+| `estimator` | `false` | route the lane error through `state_estimator.py` |
 | `gui` | `false` | open the Gazebo window |
 | `enable_pid` | `true` | `false` = no controller (manual drive tests) |
 | `start_x` / `start_y` / `start_yaw` | `-4.8` / `0` / `0` | spawn pose (lane runs x = -5 .. +5) |
@@ -49,9 +50,18 @@ ros2 launch amr_robot mission1.launch.py enable_pid:=false
 ros2 run amr_robot drive_test.py --ros-args -p duration:=6.0 -p speed:=0.1
 ```
 
+## IMU noise (change while running)
+
+```bash
+ros2 param set /imu_noise theta_noise_std 0.1   # rad
+ros2 param set /imu_noise gyro_bias 0.02        # rad/s, heading drift
+ros2 param set /imu_noise gyro_noise_std 0.02
+```
+
 ## Useful topics
 
-`/amr/lane_error` (-1..1, NaN = lane lost), `/amr/imu`,
+`/amr/lane_error` (-1..1, NaN = lane lost), `/amr/lane_pose`, `/amr/imu`,
+`/amr/imu_raw`,
 `/amr/diff_drive_base_controller/odom`, `/amr/ground_truth`, `/amr/camera_debug`
 
 ## Notes

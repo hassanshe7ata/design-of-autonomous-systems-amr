@@ -6,6 +6,7 @@ one runs via controller:=pid | pure_pursuit (both gated by enable_pid).
 
 Subscribes:
     /amr/lane_error   std_msgs/Float32   vision cross-track proxy (-1..1)
+                      (topic name = parameter 'error_topic')
                                            e > 0 -> lane RIGHT of image centre
 
 Publishes:
@@ -49,11 +50,16 @@ FOCAL_PX = (IMAGE_WIDTH / 2.0) / math.tan(HORIZONTAL_FOV / 2.0)  # ~381
 CX = IMAGE_WIDTH / 2.0
 
 # --- pure-pursuit params --------------------------------------------
-LOOKAHEAD_LD = 0.60     # m: virtual path point ahead of the robot
-FORWARD_SPEED = 0.9634  # m/s cruise when aligned
-SLOWDOWN = 0.5          # cut speed up to 50 % at full vision error
-STEER_LIMIT = 1.0       # rad/s clamp on angular.z
+LOOKAHEAD_LD = 0.45     # m: virtual path point ahead of the robot
+FORWARD_SPEED = 0.8     # m/s cruise when aligned
+SLOWDOWN = 1.0          # fraction of speed removed at full vision error
+STEER_LIMIT = 2.0       # rad/s clamp on angular.z
 WARMUP_TIME = 1.0       # s: hold zero cmd after spawn drop
+
+# --- drive limits (mecanum wheels driven as a differential robot) ----
+WHEEL_RADIUS = 0.046    # m
+EFFECTIVE_TRACK = 0.5025  # m, wheelbase + track
+MAX_WHEEL_SPEED = 18.0  # rad/s, 230 rpm motor under load (~75 % of 24.1)
 
 # --- signal conditioning --------------------------------------------
 ALPHA_E = 0.80          # EMA on vision error (no D term at all)
@@ -65,11 +71,16 @@ class PurePursuitController(Node):
     def __init__(self):
         super().__init__('pure_pursuit_controller')
 
-        # Tuning (config/tuning_*.yaml); defaults = smooth profile
+        # Tuning (config/tuning_*.yaml); defaults = robust profile
         self.lookahead = self.declare_parameter('lookahead', LOOKAHEAD_LD).value
         self.speed = self.declare_parameter('forward_speed', FORWARD_SPEED).value
         self.slowdown = self.declare_parameter('slowdown', SLOWDOWN).value
         self.steer_limit = self.declare_parameter('steer_limit', STEER_LIMIT).value
+
+        self.max_wheel = self.declare_parameter(
+            'max_wheel_speed', MAX_WHEEL_SPEED).value
+        error_topic = self.declare_parameter(
+            'error_topic', '/amr/lane_error').value
 
         self.error = 0.0
         self.last_error_time = None
@@ -77,7 +88,7 @@ class PurePursuitController(Node):
         self.start_time = time.monotonic()
 
         self.create_subscription(
-            Float32, '/amr/lane_error', self.on_error, 10)
+            Float32, error_topic, self.on_error, 10)
         self.cmd_pub = self.create_publisher(
             TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', 10)
         self.create_timer(1.0 / CONTROL_RATE, self.on_timer)
@@ -122,7 +133,16 @@ class PurePursuitController(Node):
 
         speed = self.speed * (1.0 - self.slowdown * abs(self.e_f))
 
-        cmd.twist.linear.x = float(max(0.0, speed))
+        speed = max(0.0, speed)
+
+        # Never ask more than the motors can do: scale v and w together,
+        # which keeps the path curvature.
+        wheel = (speed + abs(steer) * EFFECTIVE_TRACK / 2.0) / WHEEL_RADIUS
+        if wheel > self.max_wheel:
+            speed *= self.max_wheel / wheel
+            steer *= self.max_wheel / wheel
+
+        cmd.twist.linear.x = float(speed)
         cmd.twist.angular.z = float(steer)
         self.cmd_pub.publish(cmd)
 

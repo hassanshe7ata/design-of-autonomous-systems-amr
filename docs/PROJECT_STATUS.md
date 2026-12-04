@@ -4,31 +4,49 @@
 
 Requirement: recover from a 40 cm initial lateral shift (`start_y:=0.4`).
 
-Robot model: smolGlitch (4-wheel skid steer). With `fast`, from +/-40 cm it
-settles within 3 cm in about 1.7 s with 4.5 cm overshoot. Full tables and
-limits are in `TUNING.md`.
+Controller: pure pursuit with `config/tuning_robust.yaml`. From +/-40 cm it
+settles within 3 cm in 1.3 s with 0.5 cm overshoot. Tables and limits are in
+`TUNING.md`. `pid` and `two_loop` remain in the repo but are not tuned or
+tested on this model.
 
-## Robot model (replaced the dummy URDF)
+## Robot model (smolGlitch)
 
 - Source: SolidWorks export in `urdf/Car.SLDASM` (not tracked). Meshes are
-  copied to `src/amr_robot/meshes`.
-- Changed from the export: frame rotated to x forward / z up; collisions are
-  a box and cylinders; two wheels exported at 0.46 kg with the center of mass
-  7.5 cm outside the wheel, so all wheels use 0.2006 kg and the surplus went
-  to the chassis; added camera, IMU, ros2_control and ground truth.
-- Size: 27.2 cm wide (limit 30), 37 cm long. Tape margin about 6.4 cm a side.
-- Camera pose: 0.16 m ahead of center, 0.26 m high, 0.5 rad down, 80 deg HFOV.
+  in `src/amr_robot/meshes`; the chassis mesh is split to colour it (blue
+  acrylic front and back, black elsewhere). Front = the panel with the
+  speaker-style holes.
+- Changed from the export: ROS axis convention; collisions are a box and
+  spheres; all wheels 0.2006 kg (surplus of two 0.46 kg wheels moved to the
+  chassis); camera, IMU, ros2_control and ground truth added.
+- Size 27.2 cm wide (limit 30), 37 cm long. Track width (left-right wheel
+  centres) 22.25 cm, wheelbase 28 cm. About 6.4 cm to each tape.
+- Camera: 0.16 m ahead of center, 0.26 m high, 0.5 rad down, 80 deg HFOV.
 
-## Skid steer: check on hardware
+## Mecanum wheels and motors
 
-- The wheelbase (28 cm) exceeds the track (22.25 cm), so turning scrubs the
-  tires. With equal friction in both directions the simulated robot did not
-  turn.
-- Simulation uses friction 0.3 sideways / 1.0 rolling and
-  `wheel_separation_multiplier: 1.22`. Both friction values are assumptions.
-  Measure the real turn rate and recalibrate; check motor torque.
-- The course PDF says two DC motors, rear drive, with servo or differential
-  steering. Confirm that four motors are allowed.
+- Driven as a differential robot (each side commanded together). Effective
+  track = wheelbase + track width = 0.5025 m; simulated turn rate matched the
+  command exactly with multiplier 2.258.
+- Wheels must be mounted so the top rollers form an X seen from above (the
+  CAD is correct).
+- Roller model: one sphere per wheel with friction only along the roller
+  direction, fixed in the chassis frame. The launch file converts URDF to SDF
+  to keep that frame. Spawning the URDF directly would not work.
+- Motors, 12 V 230 rpm: no-load 24.1 rad/s (1.11 m/s). Assumed: 18 rad/s
+  usable under load, 0.45 N m stall (no exact datasheet found).
+- **Measure on the real car:** turn rate (command 1 rad/s for 10 s, then new
+  multiplier = old * commanded angle / measured angle), top wheel speed,
+  loaded wheel radius. Friction was not measured.
+
+## IMU and state estimation
+
+- `/amr/imu_raw` is ideal; `imu_noise.py` publishes `/amr/imu` with heading
+  noise, drift and gyro noise (assumed MPU6050-class values; all are live
+  ROS parameters).
+- `lane_detector.py` publishes `/amr/lane_pose` (lane position and angle).
+- `state_estimator.py` (`estimator:=true`) has the inputs wired and empty
+  `predict` / `update` functions for the Kalman filter; it passes the lane
+  error through.
 
 ## Lane detector
 
@@ -56,11 +74,12 @@ Branch `rewrite-ground-plane` keeps an unused alternative detector/controller.
 
 ## Open
 
+- **Write the Kalman filter.** Until then pure pursuit uses only the camera,
+  so the Task 1 "camera and IMU" requirement is not met.
 - This PC: NVIDIA libraries were upgraded without a reboot (driver/library
   version mismatch), so Gazebo cannot render on the NVIDIA GPU until reboot.
-  The results here were rendered with Mesa on the Intel GPU.
-- Task 1 requires camera **and IMU**: only `two_loop` uses the IMU. The
-  default `pure_pursuit` does not.
+  Results were rendered with Mesa on the Intel GPU, using a copy of the launch
+  file without `--headless-rendering`.
 - Task 2, obstacle sensor, wheel-encoder localization write-up, hardware.
 - README, report, video, responsibility sheet.
 - URDF absolute config path.

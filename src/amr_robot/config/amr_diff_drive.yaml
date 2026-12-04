@@ -17,15 +17,16 @@
   ros__parameters:
     type: diff_drive_controller/DiffDriveController
 
-    # --- Skid-steer kinematics (must match the URDF) ---
-    # wheel_separation_multiplier compensates the sideways tire scrub
-    # (calibrated in simulation; re-calibrate on the real floor).
+    # --- Mecanum wheels driven as a differential robot (match the URDF) ---
+    # With mecanum rollers the effective track is wheelbase + track
+    # = 0.28 + 0.2225 = 0.5025 m, hence the multiplier (ideal 2.258).
+    # Re-calibrate on the real floor: new = old * commanded / measured turn.
     left_wheel_names: ["front_left_wheel_joint", "rear_left_wheel_joint"]
     right_wheel_names: ["front_right_wheel_joint", "rear_right_wheel_joint"]
     wheel_separation: 0.2225 # m, track between left and right wheel centers
     wheel_radius: 0.046      # m
 
-    wheel_separation_multiplier: 1.22
+    wheel_separation_multiplier: 2.258
     left_wheel_radius_multiplier: 1.0
     right_wheel_radius_multiplier: 1.0
 
@@ -52,5 +53,5 @@
     linear.x.min_acceleration: -1.0
     angular.z.max_velocity: 2.0
     angular.z.min_velocity: -2.0
-    angular.z.max_acceleration: 20.0
-    angular.z.min_acceleration: -20.0
+    angular.z.max_acceleration: 10.0
+    angular.z.min_acceleration: -10.0
