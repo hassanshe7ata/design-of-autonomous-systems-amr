@@ -173,13 +173,25 @@ def generate_launch_description():
         )
     )
 
+    # Tuning profile (config/tuning_<name>.yaml), shared by the lane
+    # detector and pure pursuit.  pid / two_loop were tuned with the
+    # detector lookahead of the smooth profile, so they always get it.
+    tuning_file = PathJoinSubstitution([
+        FindPackageShare('amr_robot'), 'config',
+        PythonExpression([
+            "'tuning_' + ('", LaunchConfiguration('tuning'), "' if '",
+            LaunchConfiguration('controller'),
+            "' == 'pure_pursuit' else 'smooth') + '.yaml'",
+        ]),
+    ])
+
     # --- Perception + control (M2) -------------------------------------
     # Lane detector: camera image -> /amr/lane_error
     lane_detector = Node(
         package='amr_robot',
         executable='lane_detector.py',
         output='screen',
-        parameters=[{'use_sim_time': True}],
+        parameters=[{'use_sim_time': True}, tuning_file],
     )
 
     # Which lane controller runs (both gated by enable_pid:=true):
@@ -219,13 +231,15 @@ def generate_launch_description():
         package='amr_robot',
         executable='pure_pursuit_controller.py',
         output='screen',
-        parameters=[{'use_sim_time': True}],
+        parameters=[{'use_sim_time': True}, tuning_file],
         condition=use_pure_pursuit,
     )
 
     return LaunchDescription([
         DeclareLaunchArgument('gui', default_value='false',
                               description='Open the Gazebo GUI window'),
+        DeclareLaunchArgument('tuning', default_value='fast',
+                              description='Pure pursuit tuning profile: fast or smooth'),
         DeclareLaunchArgument('enable_pid', default_value='true',
                               description='Start the lane controller node'),
         DeclareLaunchArgument(

@@ -46,7 +46,7 @@ CAM_HFOV = 1.396        # rad
 TAPE_SPACING = 0.45     # m between tape centers (40 cm lane + 5 cm tape)
 SPACING_TOL = 0.08      # m
 ANGLE_TOL = 0.2         # rad, max angle between the two tape lines
-LOOKAHEAD = 0.60        # m, must match LOOKAHEAD_LD in pure pursuit
+LOOKAHEAD = 0.60        # m, default of the 'lookahead' parameter
 
 # --- detection ------------------------------------------------------------
 BRIGHTNESS_THRESHOLD = 60   # max channel below this = black tape
@@ -60,11 +60,13 @@ INVALID_HOLD_FRAMES = 5     # frames bridged before declaring the lane lost
 class LaneDetector(Node):
     def __init__(self):
         super().__init__('lane_detector')
+        # shared with pure pursuit through config/tuning_*.yaml
+        self.lookahead = self.declare_parameter('lookahead', LOOKAHEAD).value
         self.gx = None               # per-pixel floor coordinates
         self.gy = None
         self.top = 0                 # first image row searched
         self.focal = 1.0
-        self.prev_center = None      # last lane center Y at LOOKAHEAD
+        self.prev_center = None      # last lane center Y at lookahead
         self.last_error = 0.0
         self.invalid_count = INVALID_HOLD_FRAMES + 1
         self.create_subscription(Image, '/amr/camera', self.on_image, 10)
@@ -125,8 +127,8 @@ class LaneDetector(Node):
         return lines
 
     def lane_center(self, lines):
-        """Lane center Y at LOOKAHEAD, or None."""
-        ys = [a + b * LOOKAHEAD for a, b, *_ in lines]
+        """Lane center Y at the lookahead distance, or None."""
+        ys = [a + b * self.lookahead for a, b, *_ in lines]
         pairs = []
         for i in range(len(lines)):
             for j in range(i + 1, len(lines)):
@@ -142,7 +144,7 @@ class LaneDetector(Node):
             return None      # a single tape is ambiguous without history
         a, b, *_ = max(lines, key=lambda line: line[2])
         half = 0.5 * TAPE_SPACING * math.hypot(1.0, b)
-        y = a + b * LOOKAHEAD
+        y = a + b * self.lookahead
         center = min((y - half, y + half), key=lambda c: abs(c - self.prev_center))
         return center if abs(center - self.prev_center) < 0.15 else None
 
@@ -163,7 +165,7 @@ class LaneDetector(Node):
         if center is not None:
             self.invalid_count = 0
             self.prev_center = center
-            error = -(center / LOOKAHEAD) * self.focal / (msg.width / 2.0)
+            error = -(center / self.lookahead) * self.focal / (msg.width / 2.0)
             self.last_error = value = float(np.clip(error, -1.0, 1.0))
         else:
             self.invalid_count += 1

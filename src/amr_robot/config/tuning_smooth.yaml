@@ -1,0 +1,8 @@
+# No-overshoot tuning. From 40 cm off center: within 3 cm in ~1.5 s,
+# 0 cm overshoot.
+/**:
+  ros__parameters:
+    lookahead: 0.6        # m, used by lane detector AND pure pursuit
+    forward_speed: 0.9634  # m/s
+    slowdown: 0.5            # fraction of speed removed at full lane error
+    steer_limit: 1.0         # rad/s

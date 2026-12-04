@@ -65,6 +65,12 @@ class PurePursuitController(Node):
     def __init__(self):
         super().__init__('pure_pursuit_controller')
 
+        # Tuning (config/tuning_*.yaml); defaults = smooth profile
+        self.lookahead = self.declare_parameter('lookahead', LOOKAHEAD_LD).value
+        self.speed = self.declare_parameter('forward_speed', FORWARD_SPEED).value
+        self.slowdown = self.declare_parameter('slowdown', SLOWDOWN).value
+        self.steer_limit = self.declare_parameter('steer_limit', STEER_LIMIT).value
+
         self.error = 0.0
         self.last_error_time = None
         self.e_f = 0.0
@@ -77,8 +83,8 @@ class PurePursuitController(Node):
         self.create_timer(1.0 / CONTROL_RATE, self.on_timer)
 
         self.get_logger().info(
-            f'Pure pursuit started (Ld={LOOKAHEAD_LD} m, '
-            f'v={FORWARD_SPEED} m/s, f_px={FOCAL_PX:.1f}, no D-term)')
+            f'Pure pursuit started (Ld={self.lookahead} m, v={self.speed} m/s, '
+            f'slowdown={self.slowdown}, steer limit={self.steer_limit} rad/s)')
 
     def on_error(self, msg: Float32) -> None:
         self.error = float(msg.data)
@@ -111,10 +117,10 @@ class PurePursuitController(Node):
         bearing = -math.atan(self.e_f * CX / FOCAL_PX)
 
         # omega = v * curvature, curvature = 2 sin(alpha) / Ld
-        steer = (2.0 * FORWARD_SPEED * math.sin(bearing)) / LOOKAHEAD_LD
-        steer = max(-STEER_LIMIT, min(STEER_LIMIT, steer))
+        steer = (2.0 * self.speed * math.sin(bearing)) / self.lookahead
+        steer = max(-self.steer_limit, min(self.steer_limit, steer))
 
-        speed = FORWARD_SPEED * (1.0 - SLOWDOWN * abs(self.e_f))
+        speed = self.speed * (1.0 - self.slowdown * abs(self.e_f))
 
         cmd.twist.linear.x = float(max(0.0, speed))
         cmd.twist.angular.z = float(steer)

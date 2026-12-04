@@ -17,6 +17,7 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 | Argument | Default | Meaning |
 |---|---|---|
 | `controller` | `pure_pursuit` | `pure_pursuit`, `two_loop` or `pid` |
+| `tuning` | `fast` | `fast` or `smooth` pure pursuit profile (see TUNING.md) |
 | `gui` | `false` | open the Gazebo window |
 | `enable_pid` | `true` | `false` = no controller (manual drive tests) |
 | `start_x` / `start_y` / `start_yaw` | `-4.8` / `0` / `0` | spawn pose (lane runs x = -5 .. +5) |

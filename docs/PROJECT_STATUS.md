@@ -3,6 +3,7 @@
 ## Task 1 (lane following): working in simulation
 
 Requirement: recover from a 40 cm initial lateral shift (`start_y:=0.4`).
+Current tunings and results: `TUNING.md` (the table below is the `smooth` profile).
 
 | Start (pure_pursuit) | Settled within 3 cm after | Overshoot |
 |---|---|---|
@@ -24,7 +25,7 @@ Dark blobs -> projected onto the floor with the known camera pose -> one line
 fit per tape -> pair with 45 cm spacing -> lane point 0.60 m ahead ->
 `/amr/lane_error`. Camera unchanged. The camera constants at the top of
 `lane_detector.py` must match the real camera on hardware, and `LOOKAHEAD`
-must match `LOOKAHEAD_LD` in pure pursuit.
+is set per tuning profile in `config/`.
 
 Known limit: if only one tape is visible at start-up, the side of the lane is
 unknown and the robot stays stopped.
