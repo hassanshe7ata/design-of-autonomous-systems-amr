@@ -14,6 +14,7 @@ install(
     scripts/lane_detector.py
     scripts/lane_controller.py
     scripts/drive_test.py
+    scripts/evaluate_run.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
