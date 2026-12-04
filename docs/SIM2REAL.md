@@ -1,0 +1,185 @@
+# Sim-to-real: moving lane following onto the real robot
+
+Everything below was developed and tuned in Gazebo only. This document lists
+what the real robot must provide, what the simulation assumed, how to measure
+each assumption, and where to put the measured value.
+
+Paths are relative to `src/amr_robot/`. Run `./build.sh` after editing.
+
+## 1. What has to be built (does not exist yet)
+
+The lane detector and pure pursuit run unchanged if these topics exist.
+
+| Topic | Type | Direction | Needed |
+|---|---|---|---|
+| `/amr/camera` | `sensor_msgs/Image`, `rgb8` or `bgr8`, 640x480, 30 Hz in sim | camera driver publishes | yes |
+| `/amr/diff_drive_base_controller/cmd_vel` | `geometry_msgs/TwistStamped`, 20 Hz | motor side subscribes | yes |
+| `/amr/imu` | `sensor_msgs/Imu` (gyro z, heading), 100 Hz in sim | IMU driver publishes | for the Kalman filter |
+| `/amr/diff_drive_base_controller/odom` | `nav_msgs/Odometry`, 50 Hz | from wheel encoders | for the Kalman filter |
+
+- **Motor side.** Either a `ros2_control` hardware interface for your motor
+  driver (keeps `diff_drive_controller`, its limits and its odometry), or a
+  small node that converts `cmd_vel` to two wheel speeds:
+
+      half = 0.5025 / 2            # effective half track, calibrate (3.2)
+      left  = (v - w * half) / 0.046    # rad/s, both left wheels
+      right = (v + w * half) / 0.046    # rad/s, both right wheels
+
+  A custom node must also limit acceleration (sim: 1.0 m/s^2, 10 rad/s^2) and
+  stop the motors if no command arrives for 0.5 s.
+- **A hardware launch file.** `mission1.launch.py` is simulation only. The real
+  one starts the drivers, `lane_detector.py` and `pure_pursuit_controller.py`,
+  both with `config/tuning_robust.yaml` and `use_sim_time: false`.
+- **Not run on hardware:** `imu_noise.py`, `evaluate_run.py`, the Gazebo bridge.
+
+## 2. Assumptions in the simulation
+
+| Item | Simulated | Source | Check | Where to change |
+|---|---|---|---|---|
+| Effective track (turning) | 0.5025 m (multiplier 2.258) | geometry, ideal rollers | 3.2 | `config/amr_diff_drive.yaml`; `EFFECTIVE_TRACK` in `scripts/pure_pursuit_controller.py` |
+| Wheel radius | 0.046 m | CAD | 3.3 | same two files (`WHEEL_RADIUS`) |
+| Top wheel speed under load | 18 rad/s (no load 24.1) | assumed, 75 % of 230 rpm | 3.1 | `MAX_WHEEL_SPEED`, or parameter `max_wheel_speed` |
+| Motor stall torque | 0.45 N m | similar motor, not yours | 3.1 | URDF `<limit effort>` |
+| Motor response | follows commands almost instantly | idealised | 3.4 | acceleration limits |
+| Motor deadband, differences between motors | none | not modelled | 3.4 | motor driver |
+| Floor grip, roller slip, vibration | smooth sphere, no sideways slip loss | not modelled | 3.2 | multiplier |
+| Total mass | about 3.7 kg | CAD | weigh it | URDF inertials |
+| Camera position | 0.16 m ahead of centre, 0.26 m high | design choice | 3.5 | `CAM_X`, `CAM_Z` in `scripts/lane_detector.py`; URDF |
+| Camera tilt | 0.5 rad down | design choice | 3.5 | `CAM_PITCH` |
+| Horizontal field of view | 1.396 rad (80 deg), no distortion, centred lens | ideal pinhole | 3.5 | `CAM_HFOV` (detector) **and** `HORIZONTAL_FOV` (controller) |
+| Image delay | nearly zero | idealised | 3.6 | tuning |
+| Tape | 5 cm wide, 45 cm centre to centre, black | course track, as modelled | measure | `TAPE_SPACING` |
+| Floor and light | uniform dark red, even light | simulation world | 3.7 | `BRIGHTNESS_THRESHOLD` |
+| IMU noise | heading 0.02 rad, gyro 0.01 rad/s, bias 0.01 rad/s | assumed MPU6050 class | 3.8 | filter covariances; `scripts/imu_noise.py` |
+
+## 3. Measurements, in this order
+
+Do 3.1 to 3.4 with the wheels off the ground first.
+
+### 3.1 Motors and wiring
+- Each wheel turns forward for a positive command; left and right not swapped.
+- Rollers form an **X seen from above**. The other arrangement barely turns.
+- With a charged and a nearly empty battery, full command, **on the floor**:
+  measure wheel speed (encoder or timed distance / 0.046). Set
+  `max_wheel_speed` about 5 % below the lower value.
+- Check that the motor driver and battery can supply four motors starting
+  together (similar motors stall at 1.2 to 1.8 A each).
+
+### 3.2 Turn rate (most important)
+Command `v = 0`, `w = 1.0` for 10 s on the track floor, both directions.
+
+    new multiplier = old multiplier * commanded angle / measured angle
+    EFFECTIVE_TRACK = 0.2225 * new multiplier
+
+Repeat while driving (`v = 0.5`, `w = 0.8`). Target: within 10 %.
+
+### 3.3 Wheel radius
+Command `v = 0.5` for 4 s.
+
+    new radius = old radius * measured distance / commanded distance
+
+Also note the sideways drift. More than a few cm over 2 m means unequal motors
+or uneven roller contact: fix that before tuning.
+
+### 3.4 Response and deadband
+- Find the smallest command at which each wheel starts moving on the floor.
+  Wheels slow down to zero and reverse in hard corrections, so a large
+  deadband needs compensation or encoder speed control (recommended).
+- Step the command and time the wheel to 90 % speed. Up to about 0.1 s is
+  close to the simulation.
+
+### 3.5 Camera
+- Measure height, forward position and tilt. Calibrate the lens
+  (`camera_calibration`) and feed **undistorted** images if lines look curved.
+- Verify with the robot standing still on the track:
+
+      ros2 topic echo /amr/lane_pose
+
+  | Place the robot | Expected `vector.x` | Expected `vector.y` |
+  |---|---|---|
+  | centred, straight | 0.00 | 0.00 |
+  | 10 cm left, straight | -0.10 | 0.00 |
+  | 10 cm left, turned 0.1 rad left | -0.10 | -0.10 |
+
+  `vector.z` should be 2 (both tapes). Aim for 1.5 cm and 0.03 rad. A constant
+  angle or offset error means camera pose or centring is wrong.
+
+### 3.6 Delay
+Measure from a real event to the wheel command (for example film a screen
+clock and the debug image). The simulation did **not** test delay. If it
+exceeds about 0.1 s, or the robot weaves, raise `lookahead` and lower
+`forward_speed`.
+
+### 3.7 Light and floor
+- Run `./camera.sh` and look at the whole lane: accepted tapes are marked.
+- The detector calls a pixel tape if its brightest colour channel is below 60
+  (0 to 255). Read tape and floor pixel values under the competition light and
+  put the threshold between them.
+- Fix exposure and white balance if the camera allows. Avoid glare on the tape,
+  and use a short exposure so the lines do not blur.
+- Check the detector keeps up: `ros2 topic hz /amr/lane_error` should match
+  the camera rate (at least 15 Hz).
+
+### 3.8 IMU (before writing the Kalman filter)
+- Record 60 s standing still: gyro mean = bias, gyro standard deviation =
+  noise, heading change = drift.
+- Record again with motors running: vibration usually dominates.
+- Check signs: turning left gives positive `angular_velocity.z`.
+
+## 4. Driving it, step by step
+
+Change one thing at a time. Keep a hand near the power switch.
+
+| Step | `forward_speed` | Pass when |
+|---|---|---|
+| 1. Wheels off the ground, move a tape pattern under the camera | 0.8 | wheels steer towards the lane; stop when tapes are hidden |
+| 2. Centred on the track | 0.3 | full lane, no tape touched |
+| 3. 10 cm, then 20 cm, then 40 cm off centre | 0.3 | settles without weaving |
+| 4. Repeat step 3 | 0.5 | same |
+| 5. Repeat step 3 | 0.8 | same |
+
+If it misbehaves:
+
+| Symptom | Likely cause |
+|---|---|
+| Steers away from the lane | motor sides or signs swapped; image mirrored |
+| Weaves with growing amplitude | delay (3.6), or turns more than commanded (3.2) |
+| Slow to return, cuts wide | turns less than commanded (3.2), motors saturating (3.1) |
+| Runs parallel to the lane with an offset | camera not centred, or wrong tilt (3.5) |
+| Stops randomly | lane lost: light or threshold (3.7), vibration, motion blur |
+| Does not start | only one tape visible, or heading too far off the lane |
+
+## 5. What to compare against (simulation, `robust` tuning)
+
+| Case | Simulation |
+|---|---|
+| Full lane, about 9.8 m | 12 to 13 s |
+| 40 cm off centre | within 3 cm after 1.3 s / 0.6 m, overshoot 0.5 cm |
+| Heading 0.3 rad off | drifts at most 1 cm |
+| Heading 0.4 rad away from the lane at start | fails to start |
+
+Tolerated in simulation: turn rate 80 to 120 % of commanded, camera tilt error
++/-0.03 rad, wheel speed limit 14 rad/s. Not tested: delay, lighting changes,
+camera height or sideways position errors, lens distortion, motor deadband or
+mismatch, curved or damaged tape.
+
+## 6. Feeding results back into the simulation
+
+After section 3, put the measured values into the files in section 2, add the
+measured delay and deadband to the simulation if they are significant, re-run
+the start cases with `evaluate_run.py`, and retune there before the next track
+session. Keep a short log: date, battery level, values changed, result.
+
+## 7. Measured values
+
+| Quantity | Simulated | Measured | Date |
+|---|---|---|---|
+| Wheel speed under load [rad/s] | 18 | | |
+| Turn multiplier | 2.258 | | |
+| Wheel radius [m] | 0.046 | | |
+| Camera x / z / tilt | 0.16 / 0.26 / 0.5 | | |
+| Camera horizontal FOV [rad] | 1.396 | | |
+| End-to-end delay [s] | ~0 | | |
+| Brightness threshold | 60 | | |
+| Gyro bias / noise [rad/s] | 0.01 / 0.01 | | |
+| Total mass [kg] | 3.7 | | |
