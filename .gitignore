@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 .vscode/browse.vc.db*
 .vscode/ipch/
+urdf.zip
+urdf/

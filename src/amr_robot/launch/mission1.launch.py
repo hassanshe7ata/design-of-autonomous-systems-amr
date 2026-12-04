@@ -49,7 +49,7 @@ def generate_launch_description():
     worlds_dir = os.path.join(pkg_amr_robot, 'worlds')
     gz_resource_path = SetEnvironmentVariable(
         name='GZ_SIM_RESOURCE_PATH',
-        value=[worlds_dir, ':', EnvironmentVariable('GZ_SIM_RESOURCE_PATH', default_value='')],
+        value=[worlds_dir, ':', os.path.dirname(pkg_amr_robot), ':', EnvironmentVariable('GZ_SIM_RESOURCE_PATH', default_value='')],
     )
 
     # The VSCode snap terminal exports GTK_PATH / GSETTINGS_SCHEMA_DIR /
@@ -249,7 +249,7 @@ def generate_launch_description():
                               description='Initial robot x [m]'),
         DeclareLaunchArgument('start_y', default_value='0.0',
                               description='Initial robot y [m]'),
-        DeclareLaunchArgument('start_z', default_value='0.05',
+        DeclareLaunchArgument('start_z', default_value='0.01',
                               description='Initial robot z [m] (drop-in)'),
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='Initial robot yaw [rad]'),

@@ -5,7 +5,7 @@ Listens to /amr/ground_truth (true robot pose from Gazebo) for
 `duration` seconds of wall time and prints:
   - max |lateral offset| from the lane center (y = 0)
   - tape-touch events: a wheel's outer edge crossing a tape inner edge
-    (wheel outer face at +-0.12 m from the robot center, tape inner
+    (wheel outer faces at +-0.136 m from the robot center, tape inner
     edges at +-0.20 m) -> the penalty rule in the project description
   - drive time (sim time from first motion to stop)
 
@@ -20,8 +20,8 @@ from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
 
-WHEEL_X = -0.11          # wheel axle position in the robot frame [m]
-WHEEL_OUTER_Y = 0.12     # wheel outer face [m]
+WHEEL_X = (0.14, -0.14)  # front and rear axle in the robot frame [m]
+WHEEL_OUTER_Y = 0.136    # wheel outer face [m]
 TAPE_INNER_Y = 0.20      # tape inner edge [m]
 
 
@@ -49,8 +49,8 @@ class EvaluateRun(Node):
         touches, touching, max_y = 0, False, 0.0
         for _, _, y, yaw in s:
             max_y = max(max_y, abs(y))
-            worst = max(abs(y + WHEEL_X * math.sin(yaw) + side * math.cos(yaw))
-                        for side in (WHEEL_OUTER_Y, -WHEEL_OUTER_Y))
+            worst = max(abs(y + wx * math.sin(yaw) + side * math.cos(yaw))
+                        for wx in WHEEL_X for side in (WHEEL_OUTER_Y, -WHEEL_OUTER_Y))
             now = worst > TAPE_INNER_Y
             touches += now and not touching
             touching = now

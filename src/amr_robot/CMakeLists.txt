@@ -4,7 +4,7 @@ project(amr_robot)
 find_package(ament_cmake REQUIRED)
 
 install(
-  DIRECTORY launch config urdf worlds
+  DIRECTORY launch config urdf worlds meshes
   DESTINATION share/${PROJECT_NAME}
 )
 

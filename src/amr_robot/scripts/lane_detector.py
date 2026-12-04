@@ -37,8 +37,8 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
 # --- camera model (must match urdf/amr_robot.urdf) ------------------------
-CAM_X = 0.14            # m, camera ahead of the chassis origin
-CAM_Z = 0.21            # m, camera height above the floor
+CAM_X = 0.16            # m, camera ahead of the chassis origin
+CAM_Z = 0.26            # m, camera height above the floor
 CAM_PITCH = 0.5         # rad, tilted down
 CAM_HFOV = 1.396        # rad
 
