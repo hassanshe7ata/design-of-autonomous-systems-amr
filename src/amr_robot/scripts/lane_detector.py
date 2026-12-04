@@ -9,6 +9,12 @@ Publishes:
                       x = lane center Y beside the robot origin [m, + left]
                       y = lane direction relative to the robot [rad, + CCW]
                       z = tapes used (2, or 1 = less reliable)
+
+Two-lane road (parameter two_lane, Mission 2): the road position (center of
+the RIGHT lane) is tracked from any tape of the three, starting from the
+assumption that the robot is in the right lane.  The target is that center
+plus /amr/lane_shift (std_msgs/Float32, m, + left; 0 = right lane,
+0.45 = left lane), published by lane_manager.py.
     /amr/camera_debug sensor_msgs/Image  (annotated copy for tuning)
 
 Error convention:
@@ -60,6 +66,8 @@ MIN_LENGTH = 0.20           # m, shortest tape segment accepted
 MAX_WIDTH = 0.20            # m, widest dark run accepted (tape is 5 cm)
 MAX_RESIDUAL = 0.02         # m, RMS distance from the fitted line
 INVALID_HOLD_FRAMES = 5     # frames bridged before declaring the lane lost
+TRACK_GATE = 0.18           # m, two-lane: largest believable jump per update
+REACQUIRE_FRAMES = 30       # two-lane: after this long lost, take the nearest
 
 
 class LaneDetector(Node):
@@ -67,6 +75,11 @@ class LaneDetector(Node):
         super().__init__('lane_detector')
         # shared with pure pursuit through config/tuning_*.yaml
         self.lookahead = self.declare_parameter('lookahead', LOOKAHEAD).value
+        self.two_lane = self.declare_parameter('two_lane', False).value
+        self.shift = 0.0             # two-lane: target offset from right lane
+        self.road = 0.0              # two-lane: right lane center Y, tracked
+        if self.two_lane:
+            self.create_subscription(Float32, '/amr/lane_shift', self.on_shift, 10)
         self.gx = None               # per-pixel floor coordinates
         self.gy = None
         self.top = 0                 # first image row searched
@@ -159,6 +172,41 @@ class LaneDetector(Node):
             return None
         return center, b, 1
 
+    def road_center(self, lines):
+        """Two-lane road: same result as lane_center() for the target lane."""
+        ys = [a + b * self.lookahead for a, b, *_ in lines]
+        found = []                      # (jump, road, slope, tapes)
+        for i in range(len(lines)):
+            for j in range(i + 1, len(lines)):
+                h1, h2 = math.atan(lines[i][1]), math.atan(lines[j][1])
+                if abs(h1 - h2) > ANGLE_TOL:
+                    continue
+                heading = 0.5 * (h1 + h2)
+                spacing = abs(ys[i] - ys[j]) * math.cos(heading)
+                if abs(spacing - TAPE_SPACING) > SPACING_TOL:
+                    continue
+                mid = 0.5 * (ys[i] + ys[j])
+                for lane in (0, 1):     # is this pair the right or left lane?
+                    road = mid - lane * TAPE_SPACING / math.cos(heading)
+                    found.append((abs(road - self.road), road,
+                                  0.5 * (lines[i][1] + lines[j][1]), 2))
+        if not found:                   # a single tape: which of the three?
+            for line, y in zip(lines, ys):
+                scale = math.hypot(1.0, line[1])
+                for k in (-0.5, 0.5, 1.5):
+                    road = y - k * TAPE_SPACING * scale
+                    found.append((abs(road - self.road), road, line[1], 1))
+        if not found:
+            return None
+        jump, road, slope, tapes = min(found)
+        if jump > TRACK_GATE and self.invalid_count < REACQUIRE_FRAMES:
+            return None
+        self.road = road
+        return road + self.shift * math.hypot(1.0, slope), slope, tapes
+
+    def on_shift(self, msg: Float32) -> None:
+        self.shift = float(msg.data)
+
     def on_image(self, msg: Image) -> None:
         if msg.encoding not in ('rgb8', 'bgr8'):
             self.get_logger().warn(f'unexpected encoding {msg.encoding}',
@@ -171,7 +219,8 @@ class LaneDetector(Node):
 
         mask = img[self.top:].max(axis=2) < BRIGHTNESS_THRESHOLD
         lines = self.find_lines(mask)
-        found = self.lane_center(lines)
+        found = (self.road_center(lines) if self.two_lane
+                 else self.lane_center(lines))
 
         if found is not None:
             center, slope, tapes = found

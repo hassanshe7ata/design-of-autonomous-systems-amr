@@ -1,0 +1,165 @@
+<?xml version="1.0"?>
+<!--
+  Mission 2 road: two 40 cm lanes, 10 m long (x = -5 .. +5), marked by three
+  5 cm black tapes at y = -0.225, +0.225, +0.675.  Right lane center y = 0,
+  left lane center y = +0.45.  Walls are 0.79 m from the outer tape centers,
+  like the real scene.  Obstacles are added by mission2.launch.py.
+-->
+<sdf version="1.9">
+  <world name="amr_world">
+
+    <physics name="default_physics" default="1" type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_update_rate>1000</real_time_update_rate>
+    </physics>
+
+    <plugin filename="gz-sim-physics-system"
+            name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-user-commands-system"
+            name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-scene-broadcaster-system"
+            name="gz::sim::systems::SceneBroadcaster"/>
+    <!-- Renders the camera sensor (headless via --headless-rendering). -->
+    <plugin filename="gz-sim-sensors-system"
+            name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <plugin filename="gz-sim-imu-system"
+            name="gz::sim::systems::Imu"/>
+
+    <light type="directional" name="sun">
+      <cast_shadows>false</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <specular>0.1 0.1 0.1 1</specular>
+      <direction>-0.5 0.1 -0.9</direction>
+    </light>
+
+    <!-- Orange floor: 14 x 4 m box (long axis along +x, the travel
+         direction), top surface exactly at z = 0.  Must cover the full
+         10 m lane (x = -5 .. +5) with margin: x in [-7, 7]. -->
+    <model name="floor">
+      <static>true</static>
+      <pose>0 0.225 -0.005 0 0 0</pose>
+      <link name="floor_link">
+        <collision name="collision">
+          <geometry>
+            <box><size>14 5 0.01</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>14 5 0.01</size></box>
+          </geometry>
+          <material>
+            <ambient>0.45 0.0 0.0 1</ambient>
+            <diffuse>0.45 0.0 0.0 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Left black tape line: center y = -0.225, width 0.05
+         -> inner edge at y = -0.20. -->
+    <model name="lane_line_left">
+      <static>true</static>
+      <pose>0 -0.225 0.001 0 0 0</pose>
+      <link name="line">
+        
+        <visual name="visual">
+          <geometry>
+            <box><size>10 0.05 0.002</size></box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Right black tape line: center y = +0.225, width 0.05
+         -> inner edge at y = +0.20 (lane width = 0.40 m). -->
+    <model name="lane_line_right">
+      <static>true</static>
+      <pose>0 0.225 0.001 0 0 0</pose>
+      <link name="line">
+        
+        <visual name="visual">
+          <geometry>
+            <box><size>10 0.05 0.002</size></box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Outer tape of the left lane: center y = +0.675. -->
+    <model name="lane_line_outer_left">
+      <static>true</static>
+      <pose>0 0.675 0.001 0 0 0</pose>
+      <link name="line">
+        <visual name="visual">
+          <geometry>
+            <box><size>10 0.05 0.002</size></box>
+          </geometry>
+          <material>
+            <ambient>0 0 0 1</ambient>
+            <diffuse>0 0 0 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <!-- Corridor walls (backlog C): grey, at y = +/-1.0 m.  Length
+         matches the floor (14 m, x = -7 .. +7).  Height 0.5 m with the
+         base on the floor (z = 0).  Collision present so the robot
+         cannot drive through them. -->
+    <model name="wall_left">
+      <static>true</static>
+      <pose>0 -1.01 0.25 0 0 0</pose>
+      <link name="wall">
+        <collision name="collision">
+          <geometry>
+            <box><size>14 0.05 0.5</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>14 0.05 0.5</size></box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.5 0.5 0.5 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+    <model name="wall_right">
+      <static>true</static>
+      <pose>0 1.46 0.25 0 0 0</pose>
+      <link name="wall">
+        <collision name="collision">
+          <geometry>
+            <box><size>14 0.05 0.5</size></box>
+          </geometry>
+        </collision>
+        <visual name="visual">
+          <geometry>
+            <box><size>14 0.05 0.5</size></box>
+          </geometry>
+          <material>
+            <ambient>0.5 0.5 0.5 1</ambient>
+            <diffuse>0.5 0.5 0.5 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+
+  </world>
+</sdf>

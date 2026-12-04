@@ -258,6 +258,46 @@
     </plugin>
   </gazebo>
 
+  <!-- Front ultrasonic (HC-SR04 class), modelled as a narrow ray fan of
+       about 15 deg; ultrasonic_sim.py turns /amr/scan_raw into /amr/range. -->
+  <joint name="ultrasonic_joint" type="fixed">
+    <origin xyz="0.165 0 0.12" rpy="0 0 0"/>
+    <parent link="chassis"/>
+    <child link="ultrasonic_link"/>
+  </joint>
+  <link name="ultrasonic_link">
+    <inertial>
+      <mass value="0.01"/>
+      <inertia ixx="0.0000001" ixy="0.0" ixz="0.0" iyy="0.0000001" iyz="0.0" izz="0.0000001"/>
+    </inertial>
+    <visual>
+      <origin xyz="-0.006 0 0" rpy="0 0 0"/>
+      <geometry><box size="0.012 0.045 0.02"/></geometry>
+      <material name="black"/>
+    </visual>
+  </link>
+  <gazebo reference="ultrasonic_link">
+    <sensor name="amr_ultrasonic" type="gpu_lidar">
+      <topic>/amr/scan_raw</topic>
+      <gz_frame_id>ultrasonic_link</gz_frame_id>
+      <update_rate>15</update_rate>
+      <always_on>true</always_on>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>15</samples>
+            <min_angle>-0.13</min_angle>
+            <max_angle>0.13</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.03</min>
+          <max>4.0</max>
+        </range>
+      </lidar>
+    </sensor>
+  </gazebo>
+
   <!-- Ideal IMU; imu_noise.py turns /amr/imu_raw into the noisy /amr/imu. -->
   <gazebo reference="chassis">
     <sensor name="amr_imu" type="imu">

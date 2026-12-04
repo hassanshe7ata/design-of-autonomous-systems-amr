@@ -1,4 +1,4 @@
-# Sim-to-real: moving lane following onto the real robot
+# Sim-to-real: moving both missions onto the real robot
 
 Everything below was developed and tuned in Gazebo only. This document lists
 what the real robot must provide, what the simulation assumed, how to measure
@@ -15,7 +15,8 @@ The lane detector and pure pursuit run unchanged if these topics exist.
 | `/amr/camera` | `sensor_msgs/Image`, `rgb8` or `bgr8`, 640x480, 30 Hz in sim | camera driver publishes | yes |
 | `/amr/diff_drive_base_controller/cmd_vel` | `geometry_msgs/TwistStamped`, 20 Hz | motor side subscribes | yes |
 | `/amr/imu` | `sensor_msgs/Imu` (gyro z, heading), 100 Hz in sim | IMU driver publishes | for the Kalman filter |
-| `/amr/diff_drive_base_controller/odom` | `nav_msgs/Odometry`, 50 Hz | from wheel encoders | for the Kalman filter |
+| `/amr/diff_drive_base_controller/odom` | `nav_msgs/Odometry`, 50 Hz | from wheel encoders | Mission 2 and the Kalman filter |
+| `/amr/range` | `sensor_msgs/Range`, 15 Hz, inf = no echo | ultrasonic driver publishes | Mission 2 |
 
 - **Motor side.** Either a `ros2_control` hardware interface for your motor
   driver (keeps `diff_drive_controller`, its limits and its odometry), or a
@@ -30,7 +31,12 @@ The lane detector and pure pursuit run unchanged if these topics exist.
 - **A hardware launch file.** `mission1.launch.py` is simulation only. The real
   one starts the drivers, `lane_detector.py` and `pure_pursuit_controller.py`,
   both with `config/tuning_robust.yaml` and `use_sim_time: false`.
-- **Not run on hardware:** `imu_noise.py`, `evaluate_run.py`, the Gazebo bridge.
+  Mission 2 additionally starts `obstacle_detector.py`, `lane_manager.py` and
+  sets `two_lane: true` on the lane detector.
+- **Motors need encoders:** Mission 2 measures the lane change with odometry,
+  and the course rules require wheel encoders.
+- **Not run on hardware:** `imu_noise.py`, `ultrasonic_sim.py`,
+  `evaluate_run.py`, the Gazebo bridge.
 
 ## 2. Assumptions in the simulation
 
@@ -125,6 +131,17 @@ exceeds about 0.1 s, or the robot weaves, raise `lookahead` and lower
   noise, heading change = drift.
 - Record again with motors running: vibration usually dominates.
 - Check signs: turning left gives positive `angular_velocity.z`.
+
+### 3.9 Ultrasonic (Mission 2)
+- Mounted in simulation 0.165 m ahead of centre, 0.12 m high, facing forward,
+  about 15 deg beam. HC-SR04 echo is a 5 V signal: use a divider on 3.3 V boards.
+- Record readings against a ruler from 0.2 to 2 m, with a cardboard box and a
+  soft bag. Soft or angled surfaces may give no echo at all.
+- With the robot on the empty track, there must be no reading under 1.5 m. Floor
+  or tape echoes mean the sensor is tilted or too low.
+- The change starts at 1.3 m (`trigger_distance`); the box must be detected
+  reliably from at least 1.5 m. `lane_manager` logs each trigger distance.
+- One forward sensor cannot see whether the other lane is free.
 
 ## 4. Driving it, step by step
 

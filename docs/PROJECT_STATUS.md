@@ -1,5 +1,31 @@
 # AMR Project — Status (2026-12-04)
 
+## Checkpoint
+
+| Area | State |
+|---|---|
+| Robot model, motors, sensors in sim | done |
+| Mission 1, lane following | works in sim; IMU not used yet |
+| Mission 2, obstacle avoidance | works in sim |
+| Kalman filter (IMU + encoders + camera) | empty hook only |
+| Hardware | not started, see `SIM2REAL.md` |
+| README | first version; report, video, responsibility sheet not started |
+
+Next: Kalman filter, then hardware drivers and measurements, then report and
+video. Clean the password out of git history before publishing the repo.
+
+## Task 2 (obstacle avoidance): working in simulation
+
+Own launch file `mission2.launch.py`. `obstacle_detector` filters the front
+ultrasonic, `lane_manager` ramps a lane shift over 0.7 m when an obstacle is
+closer than 1.3 m, `lane_detector` tracks the three tapes and aims at the
+shifted lane. No obstacle positions are built into the robot's nodes.
+Result: finish in 13.2 s, about 20 cm closest approach, no outer tape touch.
+The middle tape is crossed at each lane change. Tables in `TUNING.md`.
+
+Limits: one forward sensor cannot check that the other lane is free; the
+robot assumes it starts in the right lane; walls 0.79 m outside the road.
+
 ## Task 1 (lane following): working in simulation
 
 Requirement: recover from a 40 cm initial lateral shift (`start_y:=0.4`).
@@ -77,8 +103,7 @@ IMU, ground-truth topic, `two_loop_controller.py`, `evaluate_run.py`,
   version mismatch), so Gazebo cannot render on the NVIDIA GPU until reboot.
   Results were rendered with Mesa on the Intel GPU, using a copy of the launch
   file without `--headless-rendering`.
-- Task 2 (two lanes, obstacles at 4 m and 8 m, lane switching): not started.
-- Obstacle sensor, wheel-encoder localization write-up, hardware (see
-  `SIM2REAL.md`).
-- README, report, video, responsibility sheet.
+- Localization write-up (wheel odometry is used by `lane_manager`).
+- Hardware, including the real ultrasonic and encoder motors (`SIM2REAL.md`).
+- Report, video, responsibility sheet.
 - URDF absolute config path.

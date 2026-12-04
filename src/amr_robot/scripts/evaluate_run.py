@@ -11,6 +11,12 @@ Listens to /amr/ground_truth (true robot pose from Gazebo) for
 
 Usage (start it together with the launch file):
     ros2 run amr_robot evaluate_run.py --ros-args -p duration:=40.0
+
+Mission 2 (two lanes + obstacles; give the same obstacle distances as the
+launch file):
+    ros2 run amr_robot evaluate_run.py --ros-args -p mission:=2 -p duration:=30.0
+Reports collisions, closest approach, outer tape touches, lane changes
+(middle tape crossings), final lane and finish time.
 """
 
 import math
@@ -23,6 +29,36 @@ from rclpy.node import Node
 WHEEL_X = (0.14, -0.14)  # front and rear axle in the robot frame [m]
 WHEEL_OUTER_Y = 0.136    # wheel outer face [m]
 TAPE_INNER_Y = 0.20      # tape inner edge [m]
+ROBOT_HALF = (0.186, 0.136)         # footprint half length, half width [m]
+OUTER_EDGES = (-0.20, 0.65)         # two-lane road, inner edges of outer tapes
+MIDDLE_Y = 0.225                    # two-lane road, middle tape center
+START_LINE_X, FINISH_X = -5.0, 4.6
+OBSTACLE_HALF = (0.075, 0.10)       # box half length, half width [m]
+OBSTACLE_Y = (0.0, 0.45)            # right lane, left lane
+
+
+def rectangle(x, y, yaw, half):
+    c, s = math.cos(yaw), math.sin(yaw)
+    return [(x + c * a - s * b, y + s * a + c * b)
+            for a, b in ((half[0], half[1]), (half[0], -half[1]),
+                         (-half[0], -half[1]), (-half[0], half[1]))]
+
+
+def gap(p, q):
+    """Distance between two convex quadrilaterals, 0 if they overlap."""
+    best, apart = math.inf, False
+    for a, b in ((p, q), (q, p)):
+        for i in range(4):
+            (x1, y1), (x2, y2) = a[i], a[(i + 1) % 4]
+            nx, ny = y2 - y1, x1 - x2
+            own = [nx * x + ny * y for x, y in a]
+            other = [nx * x + ny * y for x, y in b]
+            apart |= max(own) < min(other) or max(other) < min(own)
+            for px, py in b:
+                t = max(0.0, min(1.0, ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1))
+                                 / ((x2 - x1) ** 2 + (y2 - y1) ** 2)))
+                best = min(best, math.hypot(px - x1 - t * (x2 - x1), py - y1 - t * (y2 - y1)))
+    return best if apart else 0.0
 
 
 def quat_yaw(q):
@@ -33,6 +69,10 @@ class EvaluateRun(Node):
     def __init__(self):
         super().__init__('evaluate_run')
         self.declare_parameter('duration', 40.0)
+        self.mission = self.declare_parameter('mission', 1).value
+        self.obstacles = [
+            self.declare_parameter('obstacle1_distance', 4.0).value,
+            self.declare_parameter('obstacle2_distance', 8.0).value]
         self.samples = []  # (t, x, y, yaw)
         self.create_subscription(Odometry, '/amr/ground_truth', self.on_gt, 10)
 
@@ -41,8 +81,49 @@ class EvaluateRun(Node):
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         self.samples.append((t, p.position.x, p.position.y, quat_yaw(p.orientation)))
 
+    def mission2(self):
+        """Dictionary of Mission 2 results."""
+        s = self.samples
+        boxes = [rectangle(START_LINE_X + d + OBSTACLE_HALF[0], y, 0.0, OBSTACLE_HALF)
+                 for d, y in zip(self.obstacles, OBSTACLE_Y) if d >= 0]
+        closest, touches, touching = math.inf, 0, False
+        lane, changes = 0, 0
+        for _, x, y, yaw in s:
+            robot = rectangle(x, y, yaw, ROBOT_HALF)
+            for box in boxes:
+                if abs(box[0][0] - x) < 1.0:
+                    closest = min(closest, gap(robot, box))
+            wheels = [y + wx * math.sin(yaw) + side * math.cos(yaw)
+                      for wx in WHEEL_X for side in (WHEEL_OUTER_Y, -WHEEL_OUTER_Y)]
+            now = min(wheels) < OUTER_EDGES[0] or max(wheels) > OUTER_EDGES[1]
+            touches += now and not touching
+            touching = now
+            if (y > MIDDLE_Y) != bool(lane):
+                lane = 1 - lane
+                changes += 1
+        moved = [t for t, x, _, _ in s if x - s[0][1] > 0.02]
+        finish = next((t for t, x, _, _ in s if x >= FINISH_X), None)
+        return {
+            'finished': finish is not None,
+            'time': finish - moved[0] if finish and moved else math.nan,
+            'collision': closest <= 0.0,
+            'closest': closest,
+            'outer_touches': touches,
+            'lane_changes': changes,
+            'final_lane': 'left' if lane else 'right',
+            'end': s[-1][1:3],
+        }
+
     def report(self):
         s = self.samples
+        if s and self.mission == 2:
+            r = self.mission2()
+            print(f"finished: {r['finished']} (end x, y = {r['end'][0]:.2f}, {r['end'][1]:.2f})")
+            print(f"time to x = {FINISH_X}: {r['time']:.2f} s (sim)")
+            print(f"collision: {r['collision']}, closest approach {r['closest'] * 100:.1f} cm")
+            print(f"outer tape touches: {r['outer_touches']}")
+            print(f"lane changes: {r['lane_changes']}, final lane: {r['final_lane']}")
+            return
         if not s:
             print('No ground truth received (is the simulation running?)')
             return

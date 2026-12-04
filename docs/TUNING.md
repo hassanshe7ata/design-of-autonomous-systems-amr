@@ -2,6 +2,30 @@
 
 Default: `config/tuning_robust.yaml` (select another file with `tuning:=<name>`).
 
+## Mission 2: lane change
+
+Defaults: `trigger_distance` 1.3 m, `change_length` 0.7 m, pure pursuit
+`robust`.
+
+Through `mission2.launch.py`: default (twice), black boxes, boxes at 3 and
+7 m, boxes at 4 and 5.8 m all finished in 13.2 s, 19.9 to 20.1 cm closest
+approach, no collision, no outer tape touch.
+
+17 further cases at trigger 1.3 m all passed (worst approach 16 cm): moved
+boxes, start offset +/-5 cm and +/-0.1 rad, range noise 3 cm with 20 % missed
+echoes, turn rate 80 / 120 %, camera pitch +/-0.03 rad, cruise 0.65 m/s,
+empty road.
+
+| trigger / change length [m] | closest approach, default road |
+|---|---|
+| 0.65 / 0.5, 0.8 / 0.5, 0.8 / 0.7 | collision |
+| 1.0 / 0.9 | 3 cm |
+| 1.0 / 0.7 | 6 cm |
+| 1.0 / 0.5 | 16 cm |
+| 1.2 / 0.7 | 19 cm (17 of 17 cases, worst 14 cm) |
+| 1.3 / 0.7 | 20 cm (**default**) |
+| 1.4 / 0.9 | 20 cm |
+
 ## Current model: mecanum wheels as a differential robot, 12 V 230 rpm motors
 
 | Parameter | robust (default) |

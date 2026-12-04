@@ -7,6 +7,7 @@ one runs via controller:=pid | pure_pursuit (both gated by enable_pid).
 Subscribes:
     /amr/lane_error   std_msgs/Float32   vision cross-track proxy (-1..1)
                       (topic name = parameter 'error_topic')
+    /amr/stop         std_msgs/Bool      true = hold still (Mission 2)
                                            e > 0 -> lane RIGHT of image centre
 
 Publishes:
@@ -41,7 +42,7 @@ import time
 from geometry_msgs.msg import TwistStamped
 import rclpy
 from rclpy.node import Node
-from std_msgs.msg import Float32
+from std_msgs.msg import Bool, Float32
 
 # --- geometry (must match amr_robot.urdf camera) ---------------------
 IMAGE_WIDTH = 640.0
@@ -82,6 +83,7 @@ class PurePursuitController(Node):
         error_topic = self.declare_parameter(
             'error_topic', '/amr/lane_error').value
 
+        self.stop = False
         self.error = 0.0
         self.last_error_time = None
         self.e_f = 0.0
@@ -89,6 +91,7 @@ class PurePursuitController(Node):
 
         self.create_subscription(
             Float32, error_topic, self.on_error, 10)
+        self.create_subscription(Bool, '/amr/stop', self.on_stop, 10)
         self.cmd_pub = self.create_publisher(
             TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', 10)
         self.create_timer(1.0 / CONTROL_RATE, self.on_timer)
@@ -101,13 +104,16 @@ class PurePursuitController(Node):
         self.error = float(msg.data)
         self.last_error_time = time.monotonic()
 
+    def on_stop(self, msg: Bool) -> None:
+        self.stop = msg.data
+
     def on_timer(self) -> None:
         now = time.monotonic()
         cmd = TwistStamped()
         cmd.header.stamp = self.get_clock().now().to_msg()
         cmd.header.frame_id = 'odom'
 
-        if now - self.start_time < WARMUP_TIME:
+        if self.stop or now - self.start_time < WARMUP_TIME:
             self.cmd_pub.publish(cmd)
             return
 
