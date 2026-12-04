@@ -63,6 +63,18 @@ class EvaluateRun(Node):
         print(f'distance along lane: {s[-1][1] - x0:.2f} m')
         print(f'max |lateral offset|: {max_y * 100:.1f} cm')
         print(f'tape-touch events: {touches}')
+        # recovery: where the robot gets and stays within 3 cm of the center
+        outside = [i for i, p in enumerate(s) if abs(p[2]) > 0.03]
+        if not outside:
+            print('within 3 cm of center for the whole run')
+        elif outside[-1] < len(s) - 1:
+            print(f'settled within 3 cm after {s[outside[-1]][1] - x0:.2f} m')
+        else:
+            print('never settled within 3 cm')
+        y0 = s[0][2]
+        if abs(y0) > 0.01:
+            over = max(0.0, max(-p[2] * math.copysign(1.0, y0) for p in s))
+            print(f'overshoot past center: {over * 100:.1f} cm')
         if t_move is not None and t_stop is not None:
             print(f'drive time: {t_stop - t_move:.2f} s (sim)')
 

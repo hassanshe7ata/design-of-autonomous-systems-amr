@@ -2,16 +2,32 @@
 
 ## Task 1 (lane following): working in simulation
 
-| Start condition | pure_pursuit | two_loop | pid |
-|---|---|---|---|
-| centred | 0.2 cm | 0.3 cm | 0.2 cm |
-| yaw +0.1 rad | 0.6 cm | 3.4 cm | 5.6 cm |
-| yaw -0.15 rad | 0.6 cm | 5.8 cm | 8.0 cm |
-| offset 5 cm | 5.0 cm | 5.7 cm | 5.0 cm |
-| offset 5 cm, yaw -0.1 rad | 5.0 cm | 5.1 cm | 5.0 cm |
+Requirement: recover from a 40 cm initial lateral shift (`start_y:=0.4`).
 
-Values are the maximum lateral offset from ground truth. All 15 runs covered
-the lane with 0 tape touches in about 11.3-11.5 s (one run per cell).
+| Start (pure_pursuit) | Settled within 3 cm after | Overshoot |
+|---|---|---|
+| y = +0.4 / -0.4 | 1.0 m | 0.0 cm |
+| y = +0.4, yaw +0.2 / -0.2 | 1.1 m / 1.0 m | 0.0 cm |
+| y = -0.4, yaw +0.2 | 1.0 m | 0.0 cm |
+| y = +0.5 / -0.5 / +0.6 | 1.1 - 1.2 m | 0.0 cm |
+| y = +0.4, yaw -0.4 (towards lane) | 1.0 m | 0.0 cm |
+| y = +0.4, yaw +0.4 (away from lane) | **does not start** | - |
+
+Other controllers from y = +/-0.4: `pid` settles after 4.1-4.3 m (<= 1 cm
+overshoot); `two_loop` settles after 4.1-4.4 m with 7-14 cm overshoot.
+One run per case, ground truth from the simulator. Starting outside the lane
+necessarily means crossing a tape during recovery.
+
+## Lane detector
+
+Dark blobs -> projected onto the floor with the known camera pose -> one line
+fit per tape -> pair with 45 cm spacing -> lane point 0.60 m ahead ->
+`/amr/lane_error`. Camera unchanged. The camera constants at the top of
+`lane_detector.py` must match the real camera on hardware, and `LOOKAHEAD`
+must match `LOOKAHEAD_LD` in pure pursuit.
+
+Known limit: if only one tape is visible at start-up, the side of the lane is
+unknown and the robot stays stopped.
 
 ## Fixed
 

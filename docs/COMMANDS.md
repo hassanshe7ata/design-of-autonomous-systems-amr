@@ -21,6 +21,12 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 | `enable_pid` | `true` | `false` = no controller (manual drive tests) |
 | `start_x` / `start_y` / `start_yaw` | `-4.8` / `0` / `0` | spawn pose (lane runs x = -5 .. +5) |
 
+Recovery from a 40 cm lateral shift:
+
+```bash
+ros2 launch amr_robot mission1.launch.py gui:=true start_y:=0.4
+```
+
 ## Measure a run (ground truth)
 
 Start in a second terminal right after the launch:

@@ -1,180 +1,201 @@
 #!/usr/bin/env python3
-"""Lane detector: camera image -> lateral lane error (M2 perception).
+"""Lane detector: camera image -> lane error (perception).
 
 Subscribes:
-    /amr/camera      sensor_msgs/Image  (rgb8, 640x480, 30 Hz)
+    /amr/camera       sensor_msgs/Image  (rgb8, 640x480, 30 Hz)
 Publishes:
-    /amr/lane_error  std_msgs/Float32   (normalized, see below)
-    /amr/camera_debug sensor_msgs/Image (annotated copy for tuning)
+    /amr/lane_error   std_msgs/Float32   (-1..1, NaN = lane LOST)
+    /amr/camera_debug sensor_msgs/Image  (annotated copy for tuning)
 
-Error convention (normalized to [-1, 1] by half image width):
-    error < 0  -> lane center is LEFT  of the image center
-                  (robot is too far RIGHT of the lane)  -> steer left
-    error > 0  -> lane center is RIGHT of the image center
-                  (robot is too far LEFT of the lane)   -> steer right
-    error = 0  -> robot centered in the lane
+Error convention:
+    The lane center point LOOKAHEAD metres ahead of the robot is
+    expressed as the image column it would have, normalized by half the
+    image width:  error = -(Y / LOOKAHEAD) * focal_px / (width / 2)
+    error > 0 -> lane is to the RIGHT -> steer right.
+    The pure pursuit controller inverts this exactly into the bearing of
+    that point.
 
-Algorithm:
-    1. Crop the ROI = lower 60 % of the image (the floor area).  Wide
-       enough that BOTH tapes stay inside the ROI even when the robot
-       starts ~15 cm off center (the far tape then sits higher in the
-       frame).
-    2. Black-tape mask: max(R, G, B) < threshold.  The floor is dark
-       red (bright), the tape is black, so a simple brightness test works.
-    3. Per-column dark-pixel counts -> keep columns with enough hits
-       (drops speckle noise) -> split the remaining column indices at
-       the LARGEST GAP (the empty strip between the two tapes).  This
-       does NOT assume one line on each side of the image center, so it
-       still works when the robot is spawned off-center.
-    4. lane_center = (left_x + right_x) / 2
-       error = (lane_center - cx) / cx
-    5. If we cannot find two well-separated groups the last valid
-       error is held for a few frames (INVALID_HOLD_FRAMES); after
-       that the lane is declared LOST and NaN is published so the PID
-       stops.
+Algorithm (works with the robot up to ~40 cm off the lane center):
+    1. Black-tape mask: max(R, G, B) < threshold.
+    2. Each connected dark blob is a tape candidate.  Its pixels are
+       projected onto the floor using the known camera pose, giving
+       points (X forward, Y left) in metres.
+    3. Fit a straight line Y = a + b*X to every blob; keep only thin,
+       long, straight ones (rejects walls and other dark objects).
+    4. Pick two parallel lines spaced like the lane tapes -> the lane
+       center is their mean.  If only one tape is visible, offset it by
+       half the spacing towards the side of the last known center.
 """
 
+import math
+
+import cv2
 import numpy as np
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
-# Dark pixels a column must contain to count as "tape" (ROI is
-# ~192 px tall; a 5 cm tape crossing it at a shallow angle still
-# leaves dozens of hits per column).
-MIN_DARK_PER_COLUMN = 8
-# Minimum columns in a group for that group to count as a tape line
-MIN_GROUP_COLUMNS = 4
-# Tape is black: max channel below this counts as tape
-BRIGHTNESS_THRESHOLD = 60
-# Fraction of the image height used as region of interest (floor).
-# 0.40 -> ROI covers the lower 60 % so the far tape remains visible
-# when the robot is spawned up to ~15 cm off the lane center.
-ROI_TOP_FRACTION = 0.40
-# Consecutive invalid frames bridged by the last good error before we
-# declare the lane LOST (publish NaN -> PID stops).  ~5 frames at 30 Hz
-# ≈ 0.17 s, enough to absorb single-frame flicker but short enough to
-# stop promptly at the end of the lane or if the robot leaves the floor.
-INVALID_HOLD_FRAMES = 5
+# --- camera model (must match urdf/amr_robot.urdf) ------------------------
+CAM_X = 0.14            # m, camera ahead of the chassis origin
+CAM_Z = 0.21            # m, camera height above the floor
+CAM_PITCH = 0.5         # rad, tilted down
+CAM_HFOV = 1.396        # rad
+
+# --- lane model -----------------------------------------------------------
+TAPE_SPACING = 0.45     # m between tape centers (40 cm lane + 5 cm tape)
+SPACING_TOL = 0.08      # m
+ANGLE_TOL = 0.2         # rad, max angle between the two tape lines
+LOOKAHEAD = 0.60        # m, must match LOOKAHEAD_LD in pure pursuit
+
+# --- detection ------------------------------------------------------------
+BRIGHTNESS_THRESHOLD = 60   # max channel below this = black tape
+MIN_X, MAX_X = 0.20, 1.80   # m, floor distance band that is searched
+MIN_LENGTH = 0.20           # m, shortest tape segment accepted
+MAX_WIDTH = 0.20            # m, widest dark run accepted (tape is 5 cm)
+MAX_RESIDUAL = 0.02         # m, RMS distance from the fitted line
+INVALID_HOLD_FRAMES = 5     # frames bridged before declaring the lane lost
 
 
 class LaneDetector(Node):
     def __init__(self):
         super().__init__('lane_detector')
-
+        self.gx = None               # per-pixel floor coordinates
+        self.gy = None
+        self.top = 0                 # first image row searched
+        self.focal = 1.0
+        self.prev_center = None      # last lane center Y at LOOKAHEAD
         self.last_error = 0.0
-        self.invalid_count = 0
-        self.debug_enabled = True
-
+        self.invalid_count = INVALID_HOLD_FRAMES + 1
         self.create_subscription(Image, '/amr/camera', self.on_image, 10)
         self.error_pub = self.create_publisher(Float32, '/amr/lane_error', 10)
         self.debug_pub = self.create_publisher(Image, '/amr/camera_debug', 10)
-
         self.get_logger().info('Lane detector started (waiting for images)')
 
+    def build_ground_map(self, width, height):
+        """Floor point (X, Y) seen by every pixel of the searched rows."""
+        self.focal = (width / 2.0) / math.tan(CAM_HFOV / 2.0)
+        u, v = np.meshgrid(np.arange(width) + 0.5, np.arange(height) + 0.5)
+        dy = -(u - width / 2.0) / self.focal
+        dz = -(v - height / 2.0) / self.focal
+        c, s = math.cos(CAM_PITCH), math.sin(CAM_PITCH)
+        rx, rz = c + s * dz, -s + c * dz     # pitch the ray down
+        with np.errstate(divide='ignore', invalid='ignore'):
+            t = np.where(rz < -1e-6, CAM_Z / -rz, np.nan)
+        gx, gy = CAM_X + t * rx, t * dy
+        col = gx[:, width // 2]
+        rows = np.flatnonzero((col >= MIN_X) & (col <= MAX_X))
+        self.top = int(rows[0])
+        self.gx, self.gy = gx[self.top:], gy[self.top:]
+
+    def find_lines(self, mask):
+        """Return [(a, b, length, rows, cols)] for every tape-like blob."""
+        count, labels = cv2.connectedComponents(mask.astype(np.uint8))
+        lines = []
+        for label in range(1, count):
+            rows, cols = np.nonzero(labels == label)
+            if rows.size < 30:
+                continue
+            # one center point per image row of the blob
+            urows, inverse = np.unique(rows, return_inverse=True)
+            n = np.bincount(inverse)
+            center = np.round(np.bincount(inverse, weights=cols) / n).astype(int)
+            x = self.gx[urows, center]
+            y = self.gy[urows, center]
+            # floor width of the dark run in each row
+            width = n * (x - CAM_X) / self.focal
+            # drop partial rows (cut by the image border, or the slanted
+            # tip where the tape ends): their center is biased
+            first = np.full(urows.size, mask.shape[1])
+            last = np.zeros(urows.size, dtype=int)
+            np.minimum.at(first, inverse, cols)
+            np.maximum.at(last, inverse, cols)
+            ok = (np.isfinite(x) & np.isfinite(y) & (first > 0)
+                  & (last < mask.shape[1] - 1))
+            if ok.any():
+                ok &= width > 0.7 * np.median(width[ok])
+            x, y, urows, center, width = x[ok], y[ok], urows[ok], center[ok], width[ok]
+            if x.size < 8 or np.ptp(x) < MIN_LENGTH or np.median(width) > MAX_WIDTH:
+                continue
+            b, a = np.polyfit(x, y, 1)
+            residual = np.sqrt(np.mean((y - a - b * x) ** 2)) / math.hypot(1.0, b)
+            if residual > MAX_RESIDUAL:
+                continue
+            lines.append((float(a), float(b), float(np.ptp(x)), urows, center))
+        return lines
+
+    def lane_center(self, lines):
+        """Lane center Y at LOOKAHEAD, or None."""
+        ys = [a + b * LOOKAHEAD for a, b, *_ in lines]
+        pairs = []
+        for i in range(len(lines)):
+            for j in range(i + 1, len(lines)):
+                h1, h2 = math.atan(lines[i][1]), math.atan(lines[j][1])
+                if abs(h1 - h2) > ANGLE_TOL:
+                    continue
+                spacing = abs(ys[i] - ys[j]) * math.cos(0.5 * (h1 + h2))
+                if abs(spacing - TAPE_SPACING) <= SPACING_TOL:
+                    pairs.append((abs(spacing - TAPE_SPACING), 0.5 * (ys[i] + ys[j])))
+        if pairs:
+            return min(pairs)[1]
+        if self.prev_center is None or not lines:
+            return None      # a single tape is ambiguous without history
+        a, b, *_ = max(lines, key=lambda line: line[2])
+        half = 0.5 * TAPE_SPACING * math.hypot(1.0, b)
+        y = a + b * LOOKAHEAD
+        center = min((y - half, y + half), key=lambda c: abs(c - self.prev_center))
+        return center if abs(center - self.prev_center) < 0.15 else None
+
     def on_image(self, msg: Image) -> None:
-        # --- decode ------------------------------------------------------
         if msg.encoding not in ('rgb8', 'bgr8'):
             self.get_logger().warn(f'unexpected encoding {msg.encoding}',
                                    throttle_duration_sec=5.0)
             return
         img = np.frombuffer(msg.data, dtype=np.uint8).reshape(
             msg.height, msg.width, 3)
-        if msg.encoding == 'rgb8':
-            # OpenCV convention is BGR; flip once here so debug images work
-            img = img[:, :, ::-1]
+        if self.gx is None:
+            self.build_ground_map(msg.width, msg.height)
 
-        h, w = img.shape[:2]
-        cx = w / 2.0
-        roi = img[int(h * ROI_TOP_FRACTION):, :, :]
+        mask = img[self.top:].max(axis=2) < BRIGHTNESS_THRESHOLD
+        lines = self.find_lines(mask)
+        center = self.lane_center(lines)
 
-        # --- black tape mask --------------------------------------------
-        # max over channels: floor (dark red) is bright, tape is near 0
-        mask = roi.max(axis=2) < BRIGHTNESS_THRESHOLD
-
-        # Per-column hit counts; keep only columns with real support.
-        col_counts = mask.sum(axis=0)
-        cols = np.nonzero(col_counts >= MIN_DARK_PER_COLUMN)[0]
-
-        # Split the supported columns at the LARGEST GAP -> two groups
-        # (left tape / right tape).  Works even when both lines sit on
-        # the same side of the image center (robot spawned off-center).
-        left_x = right_x = None
-        if cols.size >= 2 * MIN_GROUP_COLUMNS:
-            gaps = np.diff(cols)
-            split = int(np.argmax(gaps))
-            left_cols = cols[:split + 1]
-            right_cols = cols[split + 1:]
-            # Prefer the largest gap that still leaves two real groups;
-            # if the biggest gap is tiny the "lines" are one blob.
-            if (gaps[split] >= 3
-                    and left_cols.size >= MIN_GROUP_COLUMNS
-                    and right_cols.size >= MIN_GROUP_COLUMNS):
-                # Weight each column by its dark-pixel count (median of
-                # the column indices is fine; use mean of the group for
-                # a stable center).
-                left_x = float(np.mean(left_cols))
-                right_x = float(np.mean(right_cols))
-                if left_x > right_x:
-                    left_x, right_x = right_x, left_x
-
-        valid = left_x is not None and right_x is not None
-
-        if valid:
+        if center is not None:
             self.invalid_count = 0
-            lane_center = (left_x + right_x) / 2.0
-            error = (lane_center - cx) / cx  # normalized [-1, 1]
-            self.last_error = float(np.clip(error, -1.0, 1.0))
-            self.publish_error(msg, left_x, right_x, cx, self.last_error)
+            self.prev_center = center
+            error = -(center / LOOKAHEAD) * self.focal / (msg.width / 2.0)
+            self.last_error = value = float(np.clip(error, -1.0, 1.0))
         else:
-            # Lane not (fully) visible: bridge a few flicker frames with
-            # the last good error, then declare LOST -> NaN -> PID stops.
             self.invalid_count += 1
             if self.invalid_count > INVALID_HOLD_FRAMES:
                 value = float('nan')
+                self.prev_center = None
             else:
                 value = self.last_error
-            self.publish_error(msg, None, None, cx, value)
+        self.error_pub.publish(Float32(data=value))
+        if self.debug_pub.get_subscription_count() > 0:
+            self.publish_debug(msg, img, lines, value)
 
-    def publish_error(self, msg: Image, left_x, right_x, cx,
-                      value: float) -> None:
-        out = Float32()
-        out.data = float(value)
-        self.error_pub.publish(out)
-
-        if not self.debug_enabled:
-            return
-        # Annotated image: ROI line, detected tape centers, lane center.
-        # Decode exactly like on_image so colors match the bgr8 output.
-        img = np.frombuffer(msg.data, dtype=np.uint8).reshape(
-            msg.height, msg.width, 3).copy()
-        if msg.encoding == 'rgb8':
-            img = img[:, :, ::-1]
-        roi_row = int(msg.height * ROI_TOP_FRACTION)
-        img[roi_row:roi_row + 2, :] = (0, 255, 0)  # green ROI boundary
-        if left_x is not None:
-            lane_center = int((left_x + right_x) / 2)
-            for x, color in ((int(left_x), (255, 0, 0)),
-                             (int(right_x), (255, 0, 0)),
-                             (lane_center, (0, 255, 255))):
-                y = msg.height - 30
-                img[y - 8:y + 8, max(0, x - 2):x + 3] = color
-            img[roi_row:, max(0, lane_center - 1):lane_center + 2] = (0, 255, 255)
-        img[:, int(cx) - 1:int(cx) + 2, :] = (255, 255, 255)  # image center
-        if value != value:  # NaN: lane lost marker
-            img[0:24, 0:220] = (0, 0, 255)
-            img[6:18, 8:212] = (255, 255, 255)
-
-        out_msg = Image()
-        out_msg.header = msg.header
-        out_msg.height = msg.height
-        out_msg.width = msg.width
-        out_msg.encoding = 'bgr8'
-        out_msg.is_bigendian = 0
-        out_msg.step = msg.width * 3
-        out_msg.data = img.tobytes()
-        self.debug_pub.publish(out_msg)
+    def publish_debug(self, msg, img, lines, value):
+        dbg = img[:, :, ::-1].copy() if msg.encoding == 'rgb8' else img.copy()
+        cx = msg.width // 2
+        dbg[self.top:self.top + 2] = (0, 255, 0)            # search boundary
+        dbg[:, cx - 1:cx + 1] = (255, 255, 255)             # image center
+        for *_, rows, cols in lines:                        # accepted tapes
+            for r, c in zip(rows, cols):
+                dbg[r + self.top, max(0, c - 2):c + 3] = (255, 0, 0)
+        if math.isfinite(value):                            # lane target
+            x = int(np.clip(cx + value * cx, 3, msg.width - 4))
+            dbg[-40:, x - 3:x + 4] = (0, 255, 255)
+        else:
+            dbg[0:20, 0:200] = (0, 0, 255)                  # lane lost
+        out = Image()
+        out.header = msg.header
+        out.height, out.width = msg.height, msg.width
+        out.encoding = 'bgr8'
+        out.step = msg.width * 3
+        out.data = dbg.tobytes()
+        self.debug_pub.publish(out)
 
 
 def main():
