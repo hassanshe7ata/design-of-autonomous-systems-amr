@@ -17,6 +17,9 @@ The angular velocity limit was raised from 1.0 to 2.0 rad/s for `fast`;
 
 ## Results (Gazebo ground truth)
 
+The `fast` matrix was run twice; settle times agreed within 0.1 s.
+`smooth` was run once on this matrix.
+
 Settled = time and distance after first motion until the robot stays within
 3 cm of the lane center. "away"/"toward" = initial yaw of 0.2 rad relative
 to the lane.

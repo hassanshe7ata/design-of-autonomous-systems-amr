@@ -22,7 +22,7 @@ necessarily means crossing a tape during recovery.
 ## Lane detector
 
 Dark blobs -> projected onto the floor with the known camera pose -> one line
-fit per tape -> pair with 45 cm spacing -> lane point 0.60 m ahead ->
+fit per tape -> pair with 45 cm spacing -> lane point one lookahead ahead ->
 `/amr/lane_error`. Camera unchanged. The camera constants at the top of
 `lane_detector.py` must match the real camera on hardware, and `LOOKAHEAD`
 is set per tuning profile in `config/`.
