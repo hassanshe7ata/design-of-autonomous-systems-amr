@@ -60,7 +60,7 @@ WARMUP_TIME = 1.0       # s: hold zero cmd after spawn drop
 # --- drive limits (mecanum wheels driven as a differential robot) ----
 WHEEL_RADIUS = 0.046    # m
 EFFECTIVE_TRACK = 0.5025  # m, wheelbase + track
-MAX_WHEEL_SPEED = 18.0  # rad/s, 230 rpm motor under load (~75 % of 24.1)
+MAX_WHEEL_SPEED = 16.5  # rad/s, 210 rpm motor under load (~75 % of 22.0)
 
 # --- signal conditioning --------------------------------------------
 ALPHA_E = 0.80          # EMA on vision error (no D term at all)

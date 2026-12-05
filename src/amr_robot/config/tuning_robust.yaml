@@ -1,4 +1,4 @@
-# Default tuning (mecanum model, 230 rpm motors, camera 0.30 m high). From
+# Default tuning (mecanum model, 210 rpm motors, camera 0.30 m high). From
 # 40 cm off center: within 3 cm in ~1.4 s, overshoot 0.7 cm. See docs/TUNING.md.
 /**:
   ros__parameters:

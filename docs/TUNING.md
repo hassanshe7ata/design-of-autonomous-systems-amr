@@ -2,7 +2,24 @@
 
 Default: `config/tuning_robust.yaml` (select another file with `tuning:=<name>`).
 
-## 2026-12-05: Pi camera, 30 cm mount, Kalman filter (current)
+## 2026-12-05: motors GA25-370, 210 rpm (current)
+
+URDF limits 22.0 rad/s and 0.44 N m; `max_wheel_speed` 16.5 rad/s (0.76 m/s).
+Tuning unchanged. Gazebo through the launch files:
+
+| Run | Result |
+|---|---|
+| Mission 1 centred | max 0.1 cm, 13.2 s drive |
+| +/-40 cm | within 3 cm after 1.44 s / 0.65 m, overshoot 0.7 cm |
+| +45 / +50 cm | 1.62 / 1.78 s, overshoot 0.7 cm or less |
+| +40 cm, 0.15 rad away | 1.54 s, overshoot 0.8 cm |
+| Mission 2 default / moved / black boxes | 13.7 to 13.8 s, closest 19.1 to 22.0 cm, no outer tape touch |
+
+Test harness, +40 cm and Mission 2: 100 ms camera delay, camera tilt +/-0.03
+rad, wheel limit 14 rad/s: 8 of 8 pass (closest approach 15 cm with the tilt
+error in Mission 2).
+
+## 2026-12-05: Pi camera, 30 cm mount, Kalman filter (230 rpm values)
 
 Camera 0.12 m ahead, 0.30 m high, 0.45 rad down; floor searched to 2.8 m;
 `slowdown` 1.0 -> 0.65. With 1.0 the forward speed was zero while the lane
@@ -50,7 +67,7 @@ empty road.
 | 1.3 / 0.7 | 20 cm (**default**) |
 | 1.4 / 0.9 | 20 cm |
 
-## Current model: mecanum wheels as a differential robot, 12 V 230 rpm motors
+## Earlier: mecanum wheels as a differential robot, 12 V 230 rpm motors
 
 | Parameter | robust (default) |
 |---|---|

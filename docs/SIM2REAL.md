@@ -57,16 +57,14 @@ The old robot used an ESP32 with a four-channel I2C encoder motor driver
 - Motor order in the old code: M1 front left, M2 front right, M3 back left,
   M4 back right; forward was `{1, -1, -1, 1}`. The two old files disagree on the
   rotation signs, so check every sign with the wheels off the ground.
-- **Speed warning:** in the old robot's step data, register values 20 to 100 all
-  gave about 17 to 23 pulses per 10 ms, roughly 6 to 7 rad/s, a third of the
-  18 rad/s assumed here. Measure this first (3.1) and set `max_wheel_speed`.
+- Current motors: GA25-370 with encoder, 12 V, 210 rpm. The speed data in the
+  old project is from different motors. Still confirm in 3.1 that the driver
+  reaches the speed assumed here: 16.5 rad/s is
+  `0.0263 * ticks_per_wheel_rev` in register units (int8, at most 127).
 
-Two ways to connect:
-
-| Option | Needs | Note |
-|---|---|---|
-| Pi talks I2C to driver and MPU6050 (recommended) | one Python driver node per device, no firmware | fewest parts; check the I2C logic level is 3.3 V safe |
-| Keep the ESP32 | new ESP32 firmware plus a serial or micro-ROS bridge node | more work and one more link to debug |
+**Connection (decided):** the Pi talks to the motor driver and the MPU6050
+directly over I2C, with one Python driver node per device and no ESP32. Check
+that the driver board's I2C lines are 3.3 V safe before wiring.
 
 The filter needs only the raw gyro (not the DMP yaw of the old code). Calibrate
 or leave the robot still for a few seconds at start: the filter then learns the
@@ -78,8 +76,8 @@ gyro bias.
 |---|---|---|---|---|
 | Effective track (turning) | 0.5025 m (multiplier 2.258) | geometry, ideal rollers | 3.2 | `config/amr_diff_drive.yaml`; `EFFECTIVE_TRACK` in `scripts/pure_pursuit_controller.py` |
 | Wheel radius | 0.046 m | CAD | 3.3 | same two files (`WHEEL_RADIUS`) |
-| Top wheel speed under load | 18 rad/s (no load 24.1) | assumed, 75 % of 230 rpm | 3.1 | `MAX_WHEEL_SPEED`, or parameter `max_wheel_speed` |
-| Motor stall torque | 0.45 N m | similar motor, not yours | 3.1 | URDF `<limit effort>` |
+| Top wheel speed under load | 16.5 rad/s (no load 22.0) | assumed, 75 % of 210 rpm | 3.1 | `MAX_WHEEL_SPEED`, or parameter `max_wheel_speed` |
+| Motor stall torque | 0.44 N m | 4.5 kg cm from the motor listing | 3.1 | URDF `<limit effort>` |
 | Motor response | follows commands almost instantly | idealised | 3.4 | acceleration limits |
 | Motor deadband, differences between motors | none | not modelled | 3.4 | motor driver |
 | Floor grip, roller slip, vibration | smooth sphere, no sideways slip loss | not modelled | 3.2 | multiplier |
@@ -103,7 +101,7 @@ Do 3.1 to 3.4 with the wheels off the ground first.
   measure wheel speed (encoder or timed distance / 0.046). Set
   `max_wheel_speed` about 5 % below the lower value.
 - Check that the motor driver and battery can supply four motors starting
-  together (similar motors stall at 1.2 to 1.8 A each).
+  together (similar motors stall at 1.2 to 1.8 A each; check yours).
 
 ### 3.2 Turn rate (most important)
 Command `v = 0`, `w = 1.0` for 10 s on the track floor, both directions.
@@ -212,11 +210,11 @@ If it misbehaves:
 
 | Case | Simulation |
 |---|---|
-| Full lane, about 9.8 m | 12 to 13 s |
+| Full lane, about 9.8 m | about 13 s |
 | 40 cm off centre | within 3 cm after 1.4 s / 0.66 m, overshoot 0.7 cm |
 | 50 cm off centre | within 3 cm after 1.8 s, overshoot 0.6 cm |
 | 40 cm off and 0.15 rad away | recovers |
-| Mission 2 | 13.2 s, about 19 cm closest approach |
+| Mission 2 | 13.8 s, about 19 cm closest approach |
 
 Not tested: lighting changes, lens distortion, motor deadband or mismatch,
 curved or damaged tape, camera sideways position errors.
@@ -232,7 +230,7 @@ session. Keep a short log: date, battery level, values changed, result.
 
 | Quantity | Simulated | Measured | Date |
 |---|---|---|---|
-| Wheel speed under load [rad/s] | 18 | | |
+| Wheel speed under load [rad/s] | 16.5 | | |
 | Turn multiplier | 2.258 | | |
 | Wheel radius [m] | 0.046 | | |
 | Camera x / z / tilt | 0.12 / 0.30 / 0.45 | | |

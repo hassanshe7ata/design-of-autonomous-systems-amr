@@ -9,7 +9,7 @@
   along fdir1 (method of the gz-sim mecanum_drive example). fdir1 must be
   expressed in the chassis frame: mission1.launch.py adds that attribute,
   because the URDF -> SDF converter cannot carry it.
-  Motors: 12 V 230 rpm gear motors; effort/velocity limits are estimates.
+  Motors: GA25-370 12 V 210 rpm gear motors with encoder, 4.5 kg cm.
   Changes against the export: ROS axis convention, primitive collision
   shapes, all wheels 0.2006 kg (surplus of the two 0.46 kg wheels moved to
   the chassis), camera / IMU / ros2_control added (not in the CAD).
@@ -113,7 +113,7 @@
     <parent link="chassis"/>
     <child link="front_left_wheel"/>
     <axis xyz="0 1 0"/>
-    <limit effort="0.45" velocity="24.1"/>
+    <limit effort="0.44" velocity="22.0"/>
     <dynamics damping="0.02"/>
   </joint>
   <joint name="front_right_wheel_joint" type="continuous">
@@ -121,7 +121,7 @@
     <parent link="chassis"/>
     <child link="front_right_wheel"/>
     <axis xyz="0 1 0"/>
-    <limit effort="0.45" velocity="24.1"/>
+    <limit effort="0.44" velocity="22.0"/>
     <dynamics damping="0.02"/>
   </joint>
   <joint name="rear_left_wheel_joint" type="continuous">
@@ -129,7 +129,7 @@
     <parent link="chassis"/>
     <child link="rear_left_wheel"/>
     <axis xyz="0 1 0"/>
-    <limit effort="0.45" velocity="24.1"/>
+    <limit effort="0.44" velocity="22.0"/>
     <dynamics damping="0.02"/>
   </joint>
   <joint name="rear_right_wheel_joint" type="continuous">
@@ -137,7 +137,7 @@
     <parent link="chassis"/>
     <child link="rear_right_wheel"/>
     <axis xyz="0 1 0"/>
-    <limit effort="0.45" velocity="24.1"/>
+    <limit effort="0.44" velocity="22.0"/>
     <dynamics damping="0.02"/>
   </joint>
 
@@ -217,32 +217,32 @@
     </hardware>
     <joint name="front_left_wheel_joint">
       <command_interface name="velocity">
-        <param name="min">-24.1</param>
-        <param name="max">24.1</param>
+        <param name="min">-22.0</param>
+        <param name="max">22.0</param>
       </command_interface>
       <state_interface name="position"/>
       <state_interface name="velocity"/>
     </joint>
     <joint name="front_right_wheel_joint">
       <command_interface name="velocity">
-        <param name="min">-24.1</param>
-        <param name="max">24.1</param>
+        <param name="min">-22.0</param>
+        <param name="max">22.0</param>
       </command_interface>
       <state_interface name="position"/>
       <state_interface name="velocity"/>
     </joint>
     <joint name="rear_left_wheel_joint">
       <command_interface name="velocity">
-        <param name="min">-24.1</param>
-        <param name="max">24.1</param>
+        <param name="min">-22.0</param>
+        <param name="max">22.0</param>
       </command_interface>
       <state_interface name="position"/>
       <state_interface name="velocity"/>
     </joint>
     <joint name="rear_right_wheel_joint">
       <command_interface name="velocity">
-        <param name="min">-24.1</param>
-        <param name="max">24.1</param>
+        <param name="min">-22.0</param>
+        <param name="max">22.0</param>
       </command_interface>
       <state_interface name="position"/>
       <state_interface name="velocity"/>

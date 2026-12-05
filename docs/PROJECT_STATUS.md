@@ -11,8 +11,8 @@
 | Hardware | not started, see `SIM2REAL.md` |
 | README | first version; report, video, responsibility sheet not started |
 
-Next: choose how the Pi talks to the motor driver, write the hardware drivers
-and launch files, take the measurements in `SIM2REAL.md`, then report and
+Decided: the Pi talks to the motor driver and MPU6050 directly over I2C.
+Next: write the hardware drivers and launch files, take the measurements in `SIM2REAL.md`, then report and
 video. Clean the password out of git history before publishing the repo.
 
 ## Task 2 (obstacle avoidance): working in simulation
@@ -21,7 +21,7 @@ Own launch file `mission2.launch.py`. `obstacle_detector` filters the front
 ultrasonic, `lane_manager` ramps a lane shift over 0.7 m when an obstacle is
 closer than 1.3 m, `lane_detector` tracks the three tapes and aims at the
 shifted lane. No obstacle positions are built into the robot's nodes.
-Result: finish in 13.2 s, about 20 cm closest approach, no outer tape touch.
+Result: finish in 13.8 s, about 19 cm closest approach, no outer tape touch.
 The middle tape is crossed at each lane change. Tables in `TUNING.md`.
 
 Limits: one forward sensor cannot check that the other lane is free; the
@@ -60,8 +60,9 @@ are not tuned or tested on this model.
 - Roller model: one sphere per wheel with friction only along the roller
   direction, fixed in the chassis frame. The launch file converts URDF to SDF
   to keep that frame. Spawning the URDF directly would not work.
-- Motors, 12 V 230 rpm: no-load 24.1 rad/s (1.11 m/s). Assumed: 18 rad/s
-  usable under load, 0.45 N m stall (no exact datasheet found).
+- Motors: GA25-370 with encoder, 12 V, 210 rpm, 4.5 kg cm: no-load 22.0 rad/s
+  (1.01 m/s), 0.44 N m (taken as stall torque). Assumed 16.5 rad/s usable under
+  load (0.76 m/s); pure pursuit scales speed and turn rate to stay within it.
 - **Measure on the real car:** turn rate (command 1 rad/s for 10 s, then new
   multiplier = old * commanded angle / measured angle), top wheel speed,
   loaded wheel radius. Friction was not measured.
