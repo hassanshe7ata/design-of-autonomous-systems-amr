@@ -54,10 +54,11 @@ is not modelled in the simulation; only the motor speed and torque limits are.
 
     register value = wheel_rad_s * ticks_per_wheel_rev / (2 * pi * 100)
 
-- Encoder: about **1196 pulses per wheel turn** for the current motors (the
-  old motors and old code used 1980). So register value = 1.90 * wheel rad/s
-  (31 at 16.5 rad/s, 42 at 22 rad/s) and, with 46 mm wheel radius, 0.242 mm of
-  travel per pulse. Confirm by turning a wheel ten times by hand.
+- Encoder: **1980 pulses per wheel turn** (as in the old code). So register
+  value = 3.15 * wheel rad/s (52 at 16.5 rad/s, 69 at 22 rad/s, limit 127) and,
+  with 46 mm wheel radius, 0.146 mm of travel per pulse. The old code had 80 mm
+  wheels; use the real wheel radius of this robot. Confirm the count by turning
+  a wheel ten times by hand: about 19,800 counts.
 - Motor order: M1 front left, M2 front right, M3 back left, M4 back right.
   Driving as a differential robot, with `L` and `R` the forward speeds of each
   side: write `{+L, -R, -L, +R}`, and read odometry from the same signs. This
@@ -67,7 +68,8 @@ is not modelled in the simulation; only the motor speed and torque limits are.
 - Current motors: GA25-370 with encoder, 12 V, 210 rpm. The speed data in the
   old project is from different motors: there the speed stopped rising at about
   20 pulses per 10 ms. Confirm in 3.1 that the board does not cap there with the
-  new motors (it would mean only 10.5 rad/s instead of 16.5).
+  new motors: with 1980 pulses per turn it would mean only 6.4 rad/s (0.29 m/s)
+  instead of 16.5. The simulation still passed both missions at 7.4 rad/s.
 
 **Connection (decided):** the Pi talks to the motor driver and the MPU6050
 directly over I2C, with one Python driver node per device and no ESP32. Check
