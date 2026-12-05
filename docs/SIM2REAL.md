@@ -41,8 +41,9 @@ The lane detector and pure pursuit run unchanged if these topics exist.
 
 ### Motor driver and IMU (from the old firmware)
 
-The old robot used an ESP32 with a four-channel I2C encoder motor driver
-(address `0x34`, it matches Hiwonder's board) and an MPU6050.
+The motor driver is the Hiwonder MD02 four-channel encoder board (I2C address
+`0x34`). The old robot drove it from an ESP32, with an MPU6050. The board itself
+is not modelled in the simulation; only the motor speed and torque limits are.
 
 | Register | Use in the old code |
 |---|---|
@@ -53,14 +54,20 @@ The old robot used an ESP32 with a four-channel I2C encoder motor driver
 
     register value = wheel_rad_s * ticks_per_wheel_rev / (2 * pi * 100)
 
-- Measure `ticks_per_wheel_rev` (old robot: 1980) by turning a wheel by hand.
-- Motor order in the old code: M1 front left, M2 front right, M3 back left,
-  M4 back right; forward was `{1, -1, -1, 1}`. The two old files disagree on the
-  rotation signs, so check every sign with the wheels off the ground.
+- Encoder: about **1196 pulses per wheel turn** for the current motors (the
+  old motors and old code used 1980). So register value = 1.90 * wheel rad/s
+  (31 at 16.5 rad/s, 42 at 22 rad/s) and, with 46 mm wheel radius, 0.242 mm of
+  travel per pulse. Confirm by turning a wheel ten times by hand.
+- Motor order: M1 front left, M2 front right, M3 back left, M4 back right.
+  Driving as a differential robot, with `L` and `R` the forward speeds of each
+  side: write `{+L, -R, -L, +R}`, and read odometry from the same signs. This
+  matches forward `{1, -1, -1, 1}` and the turn vectors in
+  `Autonomous_Motions_MPU.ino` (`base.cpp` differs). Check every sign with the
+  wheels off the ground.
 - Current motors: GA25-370 with encoder, 12 V, 210 rpm. The speed data in the
-  old project is from different motors. Still confirm in 3.1 that the driver
-  reaches the speed assumed here: 16.5 rad/s is
-  `0.0263 * ticks_per_wheel_rev` in register units (int8, at most 127).
+  old project is from different motors: there the speed stopped rising at about
+  20 pulses per 10 ms. Confirm in 3.1 that the board does not cap there with the
+  new motors (it would mean only 10.5 rad/s instead of 16.5).
 
 **Connection (decided):** the Pi talks to the motor driver and the MPU6050
 directly over I2C, with one Python driver node per device and no ESP32. Check
@@ -174,7 +181,7 @@ the camera driver must stamp images at capture. If the robot weaves, raise
 
 ### 3.9 Ultrasonic (Mission 2)
 - Mounted in simulation 0.165 m ahead of centre, 0.12 m high, facing forward,
-  about 15 deg beam. HC-SR04 echo is a 5 V signal: use a divider on 3.3 V boards.
+  about 15 deg beam. Sensor: HC-SR04 type; its echo is a 5 V signal: use a divider on 3.3 V boards.
 - Record readings against a ruler from 0.2 to 2 m, with a cardboard box and a
   soft bag. Soft or angled surfaces may give no echo at all.
 - With the robot on the empty track, there must be no reading under 1.5 m. Floor
