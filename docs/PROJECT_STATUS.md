@@ -1,17 +1,18 @@
-# AMR Project — Status (2026-12-04)
+# AMR Project — Status (2026-12-05)
 
 ## Checkpoint
 
 | Area | State |
 |---|---|
 | Robot model, motors, sensors in sim | done |
-| Mission 1, lane following | works in sim; IMU not used yet |
+| Mission 1, lane following | works in sim |
 | Mission 2, obstacle avoidance | works in sim |
-| Kalman filter (IMU + encoders + camera) | empty hook only |
+| Kalman filter (camera + gyro + encoders) | done, on by default |
 | Hardware | not started, see `SIM2REAL.md` |
 | README | first version; report, video, responsibility sheet not started |
 
-Next: Kalman filter, then hardware drivers and measurements, then report and
+Next: choose how the Pi talks to the motor driver, write the hardware drivers
+and launch files, take the measurements in `SIM2REAL.md`, then report and
 video. Clean the password out of git history before publishing the repo.
 
 ## Task 2 (obstacle avoidance): working in simulation
@@ -29,11 +30,10 @@ robot assumes it starts in the right lane; walls 0.79 m outside the road.
 ## Task 1 (lane following): working in simulation
 
 Requirement: recover from a 40 cm initial lateral shift (`start_y:=0.4`).
-
-Controller: pure pursuit with `config/tuning_robust.yaml`. From +/-40 cm it
-settles within 3 cm in 1.3 s with 0.5 cm overshoot. Tables and limits are in
-`TUNING.md`. `pid` and `two_loop` remain in the repo but are not tuned or
-tested on this model.
+Controller: pure pursuit with `config/tuning_robust.yaml`. In Gazebo it
+recovers from 40, 45 and 50 cm: from 40 cm within 3 cm after 1.4 s, 0.7 cm
+overshoot. Tables in `TUNING.md`. `pid` and `two_loop` remain in the repo but
+are not tuned or tested on this model.
 
 ## Robot model (smolGlitch)
 
@@ -46,7 +46,9 @@ tested on this model.
   chassis); camera, IMU, ros2_control and ground truth added.
 - Size 27.2 cm wide (limit 30), 37 cm long. Track width (left-right wheel
   centres) 22.25 cm, wheelbase 28 cm. About 6.4 cm to each tape.
-- Camera: 0.16 m ahead of center, 0.26 m high, 0.5 rad down, 80 deg HFOV.
+- Camera: Pi Camera v1.3 (53.5 deg horizontal), 0.12 m ahead of center,
+  0.30 m high (about 6 cm above the roof, needs a printed holder), 0.45 rad
+  down.
 
 ## Mecanum wheels and motors
 
@@ -69,21 +71,22 @@ tested on this model.
 - `/amr/imu_raw` is ideal; `imu_noise.py` publishes `/amr/imu` with heading
   noise, drift and gyro noise (assumed MPU6050-class values; all are live
   ROS parameters).
-- `lane_detector.py` publishes `/amr/lane_pose` (lane position and angle).
-- `state_estimator.py` (`estimator:=true`) has the inputs wired and empty
-  `predict` / `update` functions for the Kalman filter; it passes the lane
-  error through.
+- `state_estimator.py` is a Kalman filter. State: offset from the lane,
+  heading relative to the road, gyro bias. Prediction from the gyro and the
+  encoder speed, correction from the camera at the time the image was taken
+  (so camera delay is compensated). The IMU heading is not used: it drifts.
+  Without a camera fix for 0.4 s it reports the lane as lost.
 
 ## Lane detector
 
-Dark blobs -> projected onto the floor with the known camera pose -> one line
-fit per tape -> pair with 45 cm spacing -> lane point one lookahead ahead ->
-`/amr/lane_error`. The camera constants at the top of
-`lane_detector.py` must match the real camera on hardware, and `LOOKAHEAD`
-is set per tuning profile in `config/`.
+Dark blobs -> projected onto the floor with the known camera pose (up to
+2.8 m ahead) -> one line fit per tape -> pair with 45 cm spacing -> lane point
+one lookahead ahead -> `/amr/lane_error`. In Mission 2 it tracks all three
+tapes, starting in the right lane, and centres each lane between its own two
+tapes, with the spacing learned from the image. The camera constants at the
+top of `lane_detector.py` must match the real camera.
 
-Known limit: if only one tape is visible at start-up, the side of the lane is
-unknown and the robot stays stopped.
+Known limit: both tapes of the lane must be visible at start-up.
 
 ## Fixed
 
@@ -97,13 +100,8 @@ IMU, ground-truth topic, `two_loop_controller.py`, `evaluate_run.py`,
 
 ## Open
 
-- **Write the Kalman filter.** Until then pure pursuit uses only the camera,
-  so the Task 1 "camera and IMU" requirement is not met.
-- This PC: NVIDIA libraries were upgraded without a reboot (driver/library
-  version mismatch), so Gazebo cannot render on the NVIDIA GPU until reboot.
-  Results were rendered with Mesa on the Intel GPU, using a copy of the launch
-  file without `--headless-rendering`.
-- Localization write-up (wheel odometry is used by `lane_manager`).
-- Hardware, including the real ultrasonic and encoder motors (`SIM2REAL.md`).
+- Hardware: drivers, launch files, measurements (`SIM2REAL.md`).
+- Localization write-up (wheel odometry is used by `lane_manager` and the
+  filter).
 - Report, video, responsibility sheet.
 - URDF absolute config path.

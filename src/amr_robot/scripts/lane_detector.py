@@ -7,14 +7,17 @@ Publishes:
     /amr/lane_error   std_msgs/Float32   (-1..1, NaN = lane LOST)
     /amr/lane_pose    geometry_msgs/Vector3Stamped, only for fresh detections
                       x = lane center Y beside the robot origin [m, + left]
+          (two-lane road: target minus lane_shift, i.e. the RIGHT lane)
                       y = lane direction relative to the robot [rad, + CCW]
                       z = tapes used (2, or 1 = less reliable)
 
-Two-lane road (parameter two_lane, Mission 2): the road position (center of
-the RIGHT lane) is tracked from any tape of the three, starting from the
-assumption that the robot is in the right lane.  The target is that center
-plus /amr/lane_shift (std_msgs/Float32, m, + left; 0 = right lane,
-0.45 = left lane), published by lane_manager.py.
+Two-lane road (parameter two_lane, Mission 2): the three tapes are tracked,
+starting from the assumption that the robot is in the right lane.
+/amr/lane_shift (std_msgs/Float32 from lane_manager.py, 0 = right lane,
+0.45 = left lane) selects the target and blends between the two lanes during
+a change.  Each lane center is the middle of ITS OWN two tapes as measured,
+and the tape spacing is learned from the image, so an imperfect camera
+calibration does not offset the target after a lane change.
     /amr/camera_debug sensor_msgs/Image  (annotated copy for tuning)
 
 Error convention:
@@ -48,10 +51,10 @@ from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
 # --- camera model (must match urdf/amr_robot.urdf) ------------------------
-CAM_X = 0.16            # m, camera ahead of the chassis origin
-CAM_Z = 0.26            # m, camera height above the floor
-CAM_PITCH = 0.5         # rad, tilted down
-CAM_HFOV = 1.396        # rad
+CAM_X = 0.12            # m, camera ahead of the chassis origin
+CAM_Z = 0.30            # m, camera height above the floor (short mast)
+CAM_PITCH = 0.45        # rad, tilted down
+CAM_HFOV = 0.934        # rad, Pi Camera v1.3 (53.5 deg)
 
 # --- lane model -----------------------------------------------------------
 TAPE_SPACING = 0.45     # m between tape centers (40 cm lane + 5 cm tape)
@@ -61,7 +64,7 @@ LOOKAHEAD = 0.45        # m, default of the 'lookahead' parameter
 
 # --- detection ------------------------------------------------------------
 BRIGHTNESS_THRESHOLD = 60   # max channel below this = black tape
-MIN_X, MAX_X = 0.20, 1.80   # m, floor distance band that is searched
+MIN_X, MAX_X = 0.20, 2.80   # m, floor distance band that is searched
 MIN_LENGTH = 0.20           # m, shortest tape segment accepted
 MAX_WIDTH = 0.20            # m, widest dark run accepted (tape is 5 cm)
 MAX_RESIDUAL = 0.02         # m, RMS distance from the fitted line
@@ -78,6 +81,7 @@ class LaneDetector(Node):
         self.two_lane = self.declare_parameter('two_lane', False).value
         self.shift = 0.0             # two-lane: target offset from right lane
         self.road = 0.0              # two-lane: right lane center Y, tracked
+        self.spacing = TAPE_SPACING  # two-lane: tape spacing as measured
         if self.two_lane:
             self.create_subscription(Float32, '/amr/lane_shift', self.on_shift, 10)
         self.gx = None               # per-pixel floor coordinates
@@ -173,9 +177,12 @@ class LaneDetector(Node):
         return center, b, 1
 
     def road_center(self, lines):
-        """Two-lane road: same result as lane_center() for the target lane."""
+        """Two-lane road: like lane_center(), for the lane chosen by the shift.
+
+        Returns (target center minus the shift, slope, tapes used).
+        """
         ys = [a + b * self.lookahead for a, b, *_ in lines]
-        found = []                      # (jump, road, slope, tapes)
+        found = []                      # (jump, right lane center, slope)
         for i in range(len(lines)):
             for j in range(i + 1, len(lines)):
                 h1, h2 = math.atan(lines[i][1]), math.atan(lines[j][1])
@@ -187,22 +194,53 @@ class LaneDetector(Node):
                     continue
                 mid = 0.5 * (ys[i] + ys[j])
                 for lane in (0, 1):     # is this pair the right or left lane?
-                    road = mid - lane * TAPE_SPACING / math.cos(heading)
+                    road = mid - lane * self.spacing / math.cos(heading)
                     found.append((abs(road - self.road), road,
-                                  0.5 * (lines[i][1] + lines[j][1]), 2))
+                                  0.5 * (lines[i][1] + lines[j][1])))
         if not found:                   # a single tape: which of the three?
             for line, y in zip(lines, ys):
                 scale = math.hypot(1.0, line[1])
                 for k in (-0.5, 0.5, 1.5):
-                    road = y - k * TAPE_SPACING * scale
-                    found.append((abs(road - self.road), road, line[1], 1))
+                    road = y - k * self.spacing * scale
+                    found.append((abs(road - self.road), road, line[1]))
         if not found:
             return None
-        jump, road, slope, tapes = min(found)
+        jump, road, slope = min(found)
         if jump > TRACK_GATE and self.invalid_count < REACQUIRE_FRAMES:
             return None
-        self.road = road
-        return road + self.shift * math.hypot(1.0, slope), slope, tapes
+
+        # name the visible tapes: 0 = right, 1 = middle, 2 = left
+        scale = math.hypot(1.0, slope)
+        step = self.spacing * scale
+        tapes = {}                      # name -> (miss, Y)
+        for y in ys:
+            k = round((y - road) / step + 0.5)
+            miss = abs(y - road - (k - 0.5) * step)
+            if k in (0, 1, 2) and miss < 0.15 and miss < tapes.get(k, (1.0,))[0]:
+                tapes[k] = (miss, y)
+        tapes = {k: y for k, (_, y) in tapes.items()}
+        for k in (0, 1):                # learn the spacing
+            if k in tapes and k + 1 in tapes:
+                width = (tapes[k + 1] - tapes[k]) / scale
+                if abs(width - TAPE_SPACING) <= SPACING_TOL:
+                    self.spacing += 0.1 * (width - self.spacing)
+
+        centers, used = [], []
+        for lane in (0, 1):             # each lane from its own two tapes
+            low, high = tapes.get(lane), tapes.get(lane + 1)
+            used.append((low is not None) + (high is not None))
+            if used[-1] == 2:
+                centers.append(0.5 * (low + high))
+            elif low is not None:
+                centers.append(low + 0.5 * step)
+            elif high is not None:
+                centers.append(high - 0.5 * step)
+            else:
+                centers.append(road + lane * step)
+        self.road = centers[0]
+        s = min(max(self.shift / TAPE_SPACING, 0.0), 1.0)
+        target = (1.0 - s) * centers[0] + s * centers[1]
+        return target - self.shift * scale, slope, max(used[round(s)], 1)
 
     def on_shift(self, msg: Float32) -> None:
         self.shift = float(msg.data)
@@ -231,6 +269,8 @@ class LaneDetector(Node):
             pose.vector.y = math.atan(slope)
             pose.vector.z = float(tapes)
             self.pose_pub.publish(pose)
+            if self.two_lane:           # aim at the requested lane position
+                center += self.shift * math.hypot(1.0, slope)
             self.invalid_count = 0
             self.prev_center = center
             error = -(center / self.lookahead) * self.focal / (msg.width / 2.0)

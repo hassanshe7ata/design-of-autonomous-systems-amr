@@ -1,7 +1,8 @@
 # MCT443s autonomous mobile robot (smolGlitch)
 
 ROS 2 Jazzy + Gazebo Sim. Four mecanum wheels driven as a differential robot,
-front camera, front ultrasonic sensor, IMU and wheel odometry.
+front camera (Pi Camera v1.3, 30 cm above the floor), front ultrasonic sensor,
+IMU (MPU6050) and wheel odometry.
 
 ## Build
 
@@ -36,13 +37,16 @@ Run `./stop.sh` between runs if anything is left over.
 | Node | Subscribes | Publishes | Missions |
 |---|---|---|---|
 | `lane_detector` | `/amr/camera`, `/amr/lane_shift` | `/amr/lane_error`, `/amr/lane_pose` | 1, 2 |
-| `pure_pursuit_controller` | `/amr/lane_error`, `/amr/stop` | wheel velocity command | 1, 2 |
+| `pure_pursuit_controller` | `/amr/lane_error_filtered`, `/amr/stop` | wheel velocity command | 1, 2 |
 | `obstacle_detector` | `/amr/range` | `/amr/obstacle_distance` | 2 |
 | `lane_manager` | `/amr/obstacle_distance`, wheel odometry | `/amr/lane_shift`, `/amr/stop` | 2 |
 | `diff_drive_base_controller` (ros2_control) | wheel velocity command | wheel odometry | 1, 2 |
 | `imu_noise` (simulation only) | `/amr/imu_raw` | `/amr/imu` | 1, 2 |
 | `ultrasonic_sim` (simulation only) | `/amr/scan_raw` | `/amr/range` | 2 |
-| `state_estimator` (optional, filter not written) | camera, IMU, odometry | `/amr/lane_error_filtered` | 1 |
+| `state_estimator` (Kalman filter) | `/amr/lane_pose`, `/amr/lane_error`, `/amr/imu`, `/amr/lane_shift`, wheel odometry | `/amr/lane_error_filtered`, `/amr/state` | 1, 2 |
+
+With `estimator:=false` pure pursuit reads `/amr/lane_error` from the camera
+directly.
 
 ## Layout
 

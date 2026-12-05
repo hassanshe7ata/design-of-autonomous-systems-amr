@@ -14,8 +14,8 @@ The lane detector and pure pursuit run unchanged if these topics exist.
 |---|---|---|---|
 | `/amr/camera` | `sensor_msgs/Image`, `rgb8` or `bgr8`, 640x480, 30 Hz in sim | camera driver publishes | yes |
 | `/amr/diff_drive_base_controller/cmd_vel` | `geometry_msgs/TwistStamped`, 20 Hz | motor side subscribes | yes |
-| `/amr/imu` | `sensor_msgs/Imu` (gyro z, heading), 100 Hz in sim | IMU driver publishes | for the Kalman filter |
-| `/amr/diff_drive_base_controller/odom` | `nav_msgs/Odometry`, 50 Hz | from wheel encoders | Mission 2 and the Kalman filter |
+| `/amr/imu` | `sensor_msgs/Imu` (gyro z in rad/s), 100 Hz in sim | IMU driver publishes | yes (Kalman filter) |
+| `/amr/diff_drive_base_controller/odom` | `nav_msgs/Odometry`, 50 Hz | from wheel encoders | yes |
 | `/amr/range` | `sensor_msgs/Range`, 15 Hz, inf = no echo | ultrasonic driver publishes | Mission 2 |
 
 - **Motor side.** Either a `ros2_control` hardware interface for your motor
@@ -29,14 +29,48 @@ The lane detector and pure pursuit run unchanged if these topics exist.
   A custom node must also limit acceleration (sim: 1.0 m/s^2, 10 rad/s^2) and
   stop the motors if no command arrives for 0.5 s.
 - **A hardware launch file.** `mission1.launch.py` is simulation only. The real
-  one starts the drivers, `lane_detector.py` and `pure_pursuit_controller.py`,
-  both with `config/tuning_robust.yaml` and `use_sim_time: false`.
+  one starts the drivers, `lane_detector.py`, `state_estimator.py` and
+  `pure_pursuit_controller.py` (with `error_topic:=/amr/lane_error_filtered`),
+  all with `config/tuning_robust.yaml` and `use_sim_time: false`.
   Mission 2 additionally starts `obstacle_detector.py`, `lane_manager.py` and
   sets `two_lane: true` on the lane detector.
 - **Motors need encoders:** Mission 2 measures the lane change with odometry,
   and the course rules require wheel encoders.
 - **Not run on hardware:** `imu_noise.py`, `ultrasonic_sim.py`,
   `evaluate_run.py`, the Gazebo bridge.
+
+### Motor driver and IMU (from the old firmware)
+
+The old robot used an ESP32 with a four-channel I2C encoder motor driver
+(address `0x34`, it matches Hiwonder's board) and an MPU6050.
+
+| Register | Use in the old code |
+|---|---|
+| `0x14` | motor type, write 3 |
+| `0x15` | motor phase, write 0 |
+| `0x33` | closed-loop speed, 4 x int8, encoder pulses per 10 ms |
+| `0x3C` | total encoder counts, 4 x int32 little endian; write zeros to reset |
+
+    register value = wheel_rad_s * ticks_per_wheel_rev / (2 * pi * 100)
+
+- Measure `ticks_per_wheel_rev` (old robot: 1980) by turning a wheel by hand.
+- Motor order in the old code: M1 front left, M2 front right, M3 back left,
+  M4 back right; forward was `{1, -1, -1, 1}`. The two old files disagree on the
+  rotation signs, so check every sign with the wheels off the ground.
+- **Speed warning:** in the old robot's step data, register values 20 to 100 all
+  gave about 17 to 23 pulses per 10 ms, roughly 6 to 7 rad/s, a third of the
+  18 rad/s assumed here. Measure this first (3.1) and set `max_wheel_speed`.
+
+Two ways to connect:
+
+| Option | Needs | Note |
+|---|---|---|
+| Pi talks I2C to driver and MPU6050 (recommended) | one Python driver node per device, no firmware | fewest parts; check the I2C logic level is 3.3 V safe |
+| Keep the ESP32 | new ESP32 firmware plus a serial or micro-ROS bridge node | more work and one more link to debug |
+
+The filter needs only the raw gyro (not the DMP yaw of the old code). Calibrate
+or leave the robot still for a few seconds at start: the filter then learns the
+gyro bias.
 
 ## 2. Assumptions in the simulation
 
@@ -50,10 +84,10 @@ The lane detector and pure pursuit run unchanged if these topics exist.
 | Motor deadband, differences between motors | none | not modelled | 3.4 | motor driver |
 | Floor grip, roller slip, vibration | smooth sphere, no sideways slip loss | not modelled | 3.2 | multiplier |
 | Total mass | about 3.7 kg | CAD | weigh it | URDF inertials |
-| Camera position | 0.16 m ahead of centre, 0.26 m high | design choice | 3.5 | `CAM_X`, `CAM_Z` in `scripts/lane_detector.py`; URDF |
-| Camera tilt | 0.5 rad down | design choice | 3.5 | `CAM_PITCH` |
-| Horizontal field of view | 1.396 rad (80 deg), no distortion, centred lens | ideal pinhole | 3.5 | `CAM_HFOV` (detector) **and** `HORIZONTAL_FOV` (controller) |
-| Image delay | nearly zero | idealised | 3.6 | tuning |
+| Camera position | 0.12 m ahead of centre, 0.30 m high (printed holder) | design choice | 3.5 | `CAM_X`, `CAM_Z` in `scripts/lane_detector.py`; URDF |
+| Camera tilt | 0.45 rad down | design choice | 3.5 | `CAM_PITCH` |
+| Horizontal field of view | 0.934 rad (53.5 deg, Pi Camera v1.3), no distortion | datasheet, ideal pinhole | 3.5 | `CAM_HFOV` (detector) **and** `HORIZONTAL_FOV` (controller) |
+| Image delay | nearly zero; 0.1 s tested | camera wired to the Pi | 3.6 | tuning |
 | Tape | 5 cm wide, 45 cm centre to centre, black | course track, as modelled | measure | `TAPE_SPACING` |
 | Floor and light | uniform dark red, even light | simulation world | 3.7 | `BRIGHTNESS_THRESHOLD` |
 | IMU noise | heading 0.02 rad, gyro 0.01 rad/s, bias 0.01 rad/s | assumed MPU6050 class | 3.8 | filter covariances; `scripts/imu_noise.py` |
@@ -95,6 +129,10 @@ or uneven roller contact: fix that before tuning.
   close to the simulation.
 
 ### 3.5 Camera
+- Pi Camera v1.3: some 640x480 modes crop the sensor and narrow the view. Use
+  a full-field mode (for example 1296x972) scaled down to 640x480, and check
+  that a 1 m wide object fills the image at about 0.99 m distance.
+- The holder must be rigid: vibration changes the tilt.
 - Measure height, forward position and tilt. Calibrate the lens
   (`camera_calibration`) and feed **undistorted** images if lines look curved.
 - Verify with the robot standing still on the track:
@@ -112,9 +150,10 @@ or uneven roller contact: fix that before tuning.
 
 ### 3.6 Delay
 Measure from a real event to the wheel command (for example film a screen
-clock and the debug image). The simulation did **not** test delay. If it
-exceeds about 0.1 s, or the robot weaves, raise `lookahead` and lower
-`forward_speed`.
+clock and the debug image). Both missions passed in simulation with 0.1 s of
+camera delay; the Kalman filter compensates it using the image time stamp, so
+the camera driver must stamp images at capture. If the robot weaves, raise
+`lookahead` and lower `forward_speed`.
 
 ### 3.7 Light and floor
 - Run `./camera.sh` and look at the whole lane: accepted tapes are marked.
@@ -126,11 +165,14 @@ exceeds about 0.1 s, or the robot weaves, raise `lookahead` and lower
 - Check the detector keeps up: `ros2 topic hz /amr/lane_error` should match
   the camera rate (at least 15 Hz).
 
-### 3.8 IMU (before writing the Kalman filter)
+### 3.8 IMU
 - Record 60 s standing still: gyro mean = bias, gyro standard deviation =
   noise, heading change = drift.
 - Record again with motors running: vibration usually dominates.
 - Check signs: turning left gives positive `angular_velocity.z`.
+- Put the noise into the `state_estimator` parameters: `q_theta` (gyro noise),
+  `q_bias`, `q_d`; camera noise from `/amr/lane_pose` standing still goes into
+  `sigma_d`, `sigma_theta`.
 
 ### 3.9 Ultrasonic (Mission 2)
 - Mounted in simulation 0.165 m ahead of centre, 0.12 m high, facing forward,
@@ -166,19 +208,18 @@ If it misbehaves:
 | Stops randomly | lane lost: light or threshold (3.7), vibration, motion blur |
 | Does not start | only one tape visible, or heading too far off the lane |
 
-## 5. What to compare against (simulation, `robust` tuning)
+## 5. What to compare against (simulation, default tuning)
 
 | Case | Simulation |
 |---|---|
 | Full lane, about 9.8 m | 12 to 13 s |
-| 40 cm off centre | within 3 cm after 1.3 s / 0.6 m, overshoot 0.5 cm |
-| Heading 0.3 rad off | drifts at most 1 cm |
-| Heading 0.4 rad away from the lane at start | fails to start |
+| 40 cm off centre | within 3 cm after 1.4 s / 0.66 m, overshoot 0.7 cm |
+| 50 cm off centre | within 3 cm after 1.8 s, overshoot 0.6 cm |
+| 40 cm off and 0.15 rad away | recovers |
+| Mission 2 | 13.2 s, about 19 cm closest approach |
 
-Tolerated in simulation: turn rate 80 to 120 % of commanded, camera tilt error
-+/-0.03 rad, wheel speed limit 14 rad/s. Not tested: delay, lighting changes,
-camera height or sideways position errors, lens distortion, motor deadband or
-mismatch, curved or damaged tape.
+Not tested: lighting changes, lens distortion, motor deadband or mismatch,
+curved or damaged tape, camera sideways position errors.
 
 ## 6. Feeding results back into the simulation
 
@@ -194,8 +235,8 @@ session. Keep a short log: date, battery level, values changed, result.
 | Wheel speed under load [rad/s] | 18 | | |
 | Turn multiplier | 2.258 | | |
 | Wheel radius [m] | 0.046 | | |
-| Camera x / z / tilt | 0.16 / 0.26 / 0.5 | | |
-| Camera horizontal FOV [rad] | 1.396 | | |
+| Camera x / z / tilt | 0.12 / 0.30 / 0.45 | | |
+| Camera horizontal FOV [rad] | 0.934 | | |
 | End-to-end delay [s] | ~0 | | |
 | Brightness threshold | 60 | | |
 | Gyro bias / noise [rad/s] | 0.01 / 0.01 | | |

@@ -1,9 +1,8 @@
-# Default, most robust tuning (mecanum model, 230 rpm motors). From 40 cm off
-# center: within 3 cm in ~1.3 s, overshoot ~0.5 cm. Passed all stress cases
-# (turn rate +-20 %, camera tilt +-0.03 rad, slower motors). See docs/TUNING.md.
+# Default tuning (mecanum model, 230 rpm motors, camera 0.30 m high). From
+# 40 cm off center: within 3 cm in ~1.4 s, overshoot 0.7 cm. See docs/TUNING.md.
 /**:
   ros__parameters:
     lookahead: 0.45        # m, used by lane detector AND pure pursuit
     forward_speed: 0.8     # m/s cruise
-    slowdown: 1.0          # fraction of speed removed at full lane error
+    slowdown: 0.65         # fraction of speed removed at full lane error
     steer_limit: 2.0       # rad/s

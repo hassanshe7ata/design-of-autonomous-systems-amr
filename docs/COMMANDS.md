@@ -18,7 +18,7 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 |---|---|---|
 | `controller` | `pure_pursuit` | `pure_pursuit` (`two_loop`, `pid`: untuned) |
 | `tuning` | `robust` | file `config/tuning_<name>.yaml` (see TUNING.md) |
-| `estimator` | `false` | route the lane error through `state_estimator.py` |
+| `estimator` | `true` | Kalman filter; `false` = camera only |
 | `gui` | `false` | open the Gazebo window |
 | `enable_pid` | `true` | `false` = no controller (manual drive tests) |
 | `start_x` / `start_y` / `start_yaw` | `-4.8` / `0` / `0` | spawn pose (lane runs x = -5 .. +5) |
@@ -44,7 +44,7 @@ ros2 launch amr_robot mission2.launch.py gui:=true
 | `change_length` | `0.7` | travel used for a lane change [m] |
 | `enable_control` | `true` | `false` = no pure pursuit |
 
-`gui`, `tuning` and `start_*` work as in Mission 1. Measure a run (pass the
+`gui`, `tuning`, `estimator` and `start_*` work as in Mission 1. Measure a run (pass the
 same obstacle distances if changed):
 
 ```bash
@@ -84,7 +84,7 @@ ros2 param set /imu_noise gyro_noise_std 0.02
 
 `/amr/lane_error` (-1..1, NaN = lane lost), `/amr/lane_pose`, `/amr/imu`,
 `/amr/imu_raw`, `/amr/range`, `/amr/obstacle_distance`, `/amr/lane_shift`,
-`/amr/stop`,
+`/amr/stop`, `/amr/lane_error_filtered`, `/amr/state` (offset, heading, gyro bias),
 `/amr/diff_drive_base_controller/odom`, `/amr/ground_truth`, `/amr/camera_debug`
 
 ## Notes

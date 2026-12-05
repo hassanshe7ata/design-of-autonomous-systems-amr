@@ -1,33 +1,36 @@
 #!/usr/bin/env python3
-"""State estimator: place for the Kalman filter (not written yet).
+"""State estimator: extended Kalman filter fusing camera, IMU and encoders.
 
-Enable with  estimator:=true ; pure pursuit then reads
-/amr/lane_error_filtered instead of /amr/lane_error.
-
-State (self.x), straight lane:
+State (self.x), straight road:
     x[0]  d      robot offset from the lane center [m, + left]
-    x[1]  theta  robot heading relative to the lane [rad, + CCW]
+                 (Mission 2: from the RIGHT lane center)
+    x[1]  theta  robot heading relative to the road [rad, + CCW]
     x[2]  b      IMU gyro bias [rad/s]
 
-Suggested model:
-    d'     = v * sin(theta)
-    theta' = gyro_z - b
-    b'     = 0
+Prediction (every IMU message):
+    d'     = v * sin(theta)         v from the wheel encoders (odometry)
+    theta' = gyro_z - b             gyro from the IMU
+    b'     = 0  (random walk)
 
-Measurements:
-    /amr/lane_pose  (camera, ~30 Hz, stamped at image time)
-        theta = -vector.y
-        d     = -vector.x * cos(vector.y)   (vector.x = lane center, + left)
-        vector.z = tapes used; trust 1 less than 2
-    /amr/imu        (100 Hz) angular_velocity.z = gyro_z; orientation yaw is
-                    noisy, drifts, and is relative to the start, not the lane
-    /amr/diff_drive_base_controller/odom  (50 Hz) twist.linear.x = v
+Corrections:
+    camera  /amr/lane_pose -> d and theta, at the time the image was taken:
+            the filter goes back to that time and replays the IMU since, so
+            camera delay does not make the estimate late
+    standing still (encoders at zero) -> the gyro reading is its bias
 
-Until predict()/update_*() are written, the lane error passes through
-unchanged.  To use the estimate, publish in publish_error() the error of the
-lane point one lookahead ahead (formula in lane_detector.py).
+The IMU's own heading is not used: it drifts and is relative to the start,
+not to the road.
+
+    /amr/lane_error_filtered  std_msgs/Float32, same meaning as
+                              /amr/lane_error, computed from the estimate;
+                              NaN before the first lane detection and after
+                              'coast_time' without one
+    /amr/state                geometry_msgs/Vector3Stamped (d, theta, bias)
+
+If the IMU stops, the camera's lane error is passed through unchanged.
 """
 
+import collections
 import math
 
 from geometry_msgs.msg import Vector3Stamped
@@ -38,53 +41,157 @@ from rclpy.node import Node
 from sensor_msgs.msg import Imu
 from std_msgs.msg import Float32
 
+CAM_HFOV = 0.934        # rad, must match lane_detector.py
+H_LANE = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+CHI2_GATE = 13.8        # 99.9 % for 2 measurements
+MAX_REJECTS = 10        # outliers in a row before trusting the camera again
+HISTORY = 1.0           # s of IMU data kept for delayed images
+IMU_TIMEOUT = 0.3       # s
+
+
+class LaneKalman:
+    """The filter itself, free of ROS so that it can be tested alone."""
+
+    def __init__(self, sigma_d=0.02, sigma_theta=0.04, q_d=0.02,
+                 q_theta=0.015, q_bias=0.002):
+        self.r = np.array([sigma_d, sigma_theta])
+        self.q = np.array([q_d, q_theta, q_bias])
+        self.x = np.zeros(3)
+        self.p = np.diag([0.5, 0.5, 0.03]) ** 2
+        self.t = None                    # time of the state
+        self.ready = False               # a lane measurement was accepted
+        self.last_lane = -math.inf       # time of the last accepted one
+        self.rejects = 0
+        # (t, v, gyro, x before, p before) for replaying after a late image
+        self.steps = collections.deque()
+
+    def _advance(self, dt, v, gyro):
+        d, theta, bias = self.x
+        self.x = np.array([d + v * math.sin(theta) * dt,
+                           theta + (gyro - bias) * dt, bias])
+        f = np.array([[1.0, v * math.cos(theta) * dt, 0.0],
+                      [0.0, 1.0, -dt],
+                      [0.0, 0.0, 1.0]])
+        self.p = f @ self.p @ f.T + np.diag(self.q ** 2) * dt
+        if abs(v) < 0.005 and abs(gyro) < 0.1:       # standing still
+            self._correct(np.array([[0.0, 0.0, 1.0]]),
+                          np.array([gyro - self.x[2]]),
+                          np.array([[0.02 ** 2]]))
+
+    def _correct(self, h, innovation, r, gate=None):
+        s = h @ self.p @ h.T + r
+        s_inv = np.linalg.inv(s)
+        if gate is not None and innovation @ s_inv @ innovation > gate:
+            return False
+        k = self.p @ h.T @ s_inv
+        self.x = self.x + k @ innovation
+        i_kh = np.eye(3) - k @ h
+        self.p = i_kh @ self.p @ i_kh.T + k @ r @ k.T
+        return True
+
+    def predict(self, t, v, gyro):
+        if self.t is not None and 0.0 < t - self.t < IMU_TIMEOUT:
+            self.steps.append((t, v, gyro, self.x.copy(), self.p.copy()))
+            self._advance(t - self.t, v, gyro)
+        else:
+            self.steps.clear()
+        self.t = t
+        while self.steps and self.steps[0][0] < t - HISTORY:
+            self.steps.popleft()
+
+    def update_lane(self, t, d, theta, tapes):
+        """Camera measurement taken at time t (may be in the past)."""
+        replay = []
+        while self.steps and self.steps[-1][0] > t:
+            step = self.steps.pop()
+            self.x, self.p = step[3], step[4]
+            self.t = self.steps[-1][0] if self.steps else step[0]
+            replay.append(step)
+        z = np.array([d, theta])
+        r = np.diag((self.r * (1.0 if tapes >= 2 else 2.0)) ** 2)
+        accepted = self.ready and self._correct(
+            H_LANE, z - H_LANE @ self.x, r, CHI2_GATE)
+        if not accepted:
+            self.rejects += 1
+            if not self.ready or self.rejects > MAX_REJECTS:
+                self.x[:2] = z               # (re)start from the camera
+                self.p[:2, :] = 0.0
+                self.p[:, :2] = 0.0
+                self.p[0, 0], self.p[1, 1] = r[0, 0], r[1, 1]
+                self.ready = accepted = True
+        if accepted:
+            self.rejects = 0
+            self.last_lane = max(self.last_lane, t)
+        for step_t, v, gyro, _, _ in reversed(replay):
+            if step_t > (self.t or step_t):
+                self.steps.append((step_t, v, gyro, self.x.copy(), self.p.copy()))
+                self._advance(step_t - self.t, v, gyro)
+                self.t = step_t
+
+    def lane_error(self, lookahead, shift=0.0):
+        """Same quantity as lane_detector.py: where the lane point appears."""
+        d, theta = self.x[0] - shift, self.x[1]
+        y = -d / math.cos(theta) - lookahead * math.tan(theta)
+        return float(np.clip(-(y / lookahead) / math.tan(CAM_HFOV / 2.0), -1.0, 1.0))
+
 
 class StateEstimator(Node):
     def __init__(self):
         super().__init__('state_estimator')
-        self.x = np.zeros(3)          # [d, theta, b]
-        self.P = np.eye(3)
+        p = self.declare_parameter
+        self.lookahead = p('lookahead', 0.45).value   # from config/tuning_*.yaml
+        self.coast = p('coast_time', 0.4).value       # s without camera
+        self.filter = LaneKalman(
+            p('sigma_d', 0.02).value, p('sigma_theta', 0.04).value,
+            p('q_d', 0.02).value, p('q_theta', 0.015).value,
+            p('q_bias', 0.002).value)
         self.v = 0.0
-        self.last_imu_t = None
+        self.shift = 0.0
         self.error_pub = self.create_publisher(
             Float32, '/amr/lane_error_filtered', 10)
-        self.create_subscription(Float32, '/amr/lane_error', self.publish_error, 10)
+        self.state_pub = self.create_publisher(Vector3Stamped, '/amr/state', 10)
+        self.create_subscription(Float32, '/amr/lane_error', self.on_raw_error, 10)
         self.create_subscription(Vector3Stamped, '/amr/lane_pose', self.on_lane, 10)
-        self.create_subscription(Imu, '/amr/imu', self.on_imu, 10)
+        self.create_subscription(Imu, '/amr/imu', self.on_imu, 50)
+        self.create_subscription(Float32, '/amr/lane_shift', self.on_shift, 10)
         self.create_subscription(
             Odometry, '/amr/diff_drive_base_controller/odom', self.on_odom, 10)
-        self.get_logger().info('State estimator: no filter yet, passing through')
+        self.get_logger().info('Kalman filter started (camera + IMU + encoders)')
 
-    # --- filter (to be written) --------------------------------------------
-    def predict(self, dt, v, gyro_z):
-        """Propagate self.x and self.P over dt."""
+    def now(self):
+        return self.get_clock().now().nanoseconds * 1e-9
 
-    def update_lane(self, d, theta, tapes):
-        """Correct with the camera measurement."""
-
-    def update_imu_yaw(self, yaw):
-        """Optional: correct with the IMU heading (mind the drift)."""
-
-    # --- wiring --------------------------------------------------------------
     def on_odom(self, msg: Odometry) -> None:
         self.v = msg.twist.twist.linear.x
 
+    def on_shift(self, msg: Float32) -> None:
+        self.shift = msg.data
+
     def on_imu(self, msg: Imu) -> None:
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        if self.last_imu_t is not None and t > self.last_imu_t:
-            self.predict(t - self.last_imu_t, self.v, msg.angular_velocity.z)
-        self.last_imu_t = t
-        q = msg.orientation
-        self.update_imu_yaw(math.atan2(2.0 * (q.w * q.z + q.x * q.y),
-                                       1.0 - 2.0 * (q.y * q.y + q.z * q.z)))
+        self.filter.predict(t, self.v, msg.angular_velocity.z)
+        if not self.filter.ready:
+            self.error_pub.publish(Float32(data=math.nan))
+            return
+        lost = t - self.filter.last_lane > self.coast
+        self.error_pub.publish(Float32(data=math.nan if lost else
+                                       self.filter.lane_error(self.lookahead, self.shift)))
+        state = Vector3Stamped()
+        state.header.stamp = msg.header.stamp
+        state.vector.x, state.vector.y, state.vector.z = map(float, self.filter.x)
+        self.state_pub.publish(state)
 
     def on_lane(self, msg: Vector3Stamped) -> None:
+        t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         lane_y, lane_angle = msg.vector.x, msg.vector.y
-        self.update_lane(-lane_y * math.cos(lane_angle), -lane_angle,
-                         int(msg.vector.z))
+        self.filter.update_lane(t, -lane_y * math.cos(lane_angle), -lane_angle,
+                                int(msg.vector.z))
 
-    def publish_error(self, msg: Float32) -> None:
-        self.error_pub.publish(msg)
+    def on_raw_error(self, msg: Float32) -> None:
+        if self.filter.t is None or self.now() - self.filter.t > IMU_TIMEOUT:
+            self.get_logger().warn('no IMU: passing the camera error through',
+                                   throttle_duration_sec=2.0)
+            self.error_pub.publish(msg)
 
 
 def main():

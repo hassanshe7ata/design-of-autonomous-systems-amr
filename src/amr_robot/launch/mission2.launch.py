@@ -4,7 +4,7 @@ Two-lane road (40 cm lanes, 10 m), obstacle 1 in the right lane and
 obstacle 2 in the left lane.  The robot starts in the right lane.
 
 Nodes: lane_detector (two-lane mode), ultrasonic_sim, obstacle_detector,
-lane_manager, pure_pursuit_controller, on top of sim_common.py.
+lane_manager, state_estimator, pure_pursuit_controller, on top of sim_common.py.
 The obstacle positions only place boxes in the world; the robot finds them
 with its ultrasonic sensor.
 """
@@ -15,7 +15,7 @@ import sys
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import LaunchConfiguration, PythonExpression
 
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -59,6 +59,10 @@ def number(name):
 def generate_launch_description():
     tuning = tuning_file(LaunchConfiguration('tuning'))
     sim = {'use_sim_time': True}
+    error_topic = PythonExpression([
+        "'/amr/lane_error_filtered' if '", LaunchConfiguration('estimator'),
+        "' == 'true' else '/amr/lane_error'",
+    ])
 
     def node(executable, *parameters, **kwargs):
         return Node(package='amr_robot', executable=executable, output='screen',
@@ -78,6 +82,8 @@ def generate_launch_description():
                               description='Change lane when an obstacle is this close [m]'),
         DeclareLaunchArgument('change_length', default_value='0.7',
                               description='Travel used for a lane change [m]'),
+        DeclareLaunchArgument('estimator', default_value='true',
+                              description='Kalman filter (camera + IMU + encoders)'),
         DeclareLaunchArgument('enable_control', default_value='true',
                               description='Start pure pursuit'),
         *simulation('two_lane_world.sdf', extra_bridges=[
@@ -90,6 +96,8 @@ def generate_launch_description():
             'trigger_distance': number('trigger_distance'),
             'change_length': number('change_length'),
         }),
-        node('pure_pursuit_controller.py', tuning,
+        node('state_estimator.py', tuning,
+             condition=IfCondition(LaunchConfiguration('estimator'))),
+        node('pure_pursuit_controller.py', tuning, {'error_topic': error_topic},
              condition=IfCondition(LaunchConfiguration('enable_control'))),
     ])

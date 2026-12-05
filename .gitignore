@@ -6,3 +6,4 @@ __pycache__/
 .vscode/browse.vc.db*
 .vscode/ipch/
 urdf.zip
+oldfirmware/

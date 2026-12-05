@@ -2,6 +2,30 @@
 
 Default: `config/tuning_robust.yaml` (select another file with `tuning:=<name>`).
 
+## 2026-12-05: Pi camera, 30 cm mount, Kalman filter (current)
+
+Camera 0.12 m ahead, 0.30 m high, 0.45 rad down; floor searched to 2.8 m;
+`slowdown` 1.0 -> 0.65. With 1.0 the forward speed was zero while the lane
+error was saturated, so from more than about 42 cm the robot turned on the
+spot until it lost the tapes. The sections below this one were measured with
+the earlier 80 deg camera at 0.26 m.
+
+| Gazebo run through the launch file | Result |
+|---|---|
+| centred | max 0.1 cm |
+| +/-40 cm | within 3 cm after 1.44 s / 0.66 m, overshoot 0.7 cm |
+| +/-45 cm | 1.60 s, overshoot 0.7 cm |
+| +50 cm | 1.76 s, overshoot 0.6 cm |
+| +40 cm, 0.15 rad away | 1.54 s, overshoot 0.7 cm |
+| Mission 2, default boxes | 13.24 s, closest 19.1 cm, no outer tape touch |
+| Mission 2, `obstacle1_distance:=3.5 obstacle2_distance:=7.5` | 13.22 s, 21.9 cm |
+| Mission 2, black boxes | 13.22 s, 19.8 cm |
+
+Kalman filter against camera only (measured with the earlier camera pose):
+at 100 ms camera delay both pass; the filter keeps Mission 1 settle time at
+the no-delay value (1.48 s against 1.62 s) and Mission 2 at 13.7 s against
+14.2 s. Its offset estimate was within a few mm of ground truth.
+
 ## Mission 2: lane change
 
 Defaults: `trigger_distance` 1.3 m, `change_length` 0.7 m, pure pursuit
