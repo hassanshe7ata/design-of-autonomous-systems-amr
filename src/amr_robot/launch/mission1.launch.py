@@ -16,7 +16,7 @@ from launch_ros.actions import Node
 
 sys.path.insert(0, os.path.dirname(__file__))
 from sim_common import (common_arguments, error_topic, estimator_argument, simulation,
-                        tuning_file)  # noqa: E402
+                        supervisor_actions, supervisor_argument, tuning_file)  # noqa: E402
 
 
 def generate_launch_description():
@@ -91,6 +91,7 @@ def generate_launch_description():
     return LaunchDescription([
         *common_arguments(),
         estimator_argument(),
+        supervisor_argument(),
         DeclareLaunchArgument('enable_pid', default_value='true',
                               description='Start the lane controller node'),
         DeclareLaunchArgument(
@@ -98,6 +99,7 @@ def generate_launch_description():
             description='Lane controller: pure_pursuit, two_loop or pid'),
         *simulation('amr_world.sdf'),
         lane_detector,
+        *supervisor_actions(),
         state_estimator,
         pid_controller,
         pure_pursuit_controller,

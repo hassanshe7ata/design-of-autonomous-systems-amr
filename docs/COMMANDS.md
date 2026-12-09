@@ -51,6 +51,18 @@ same obstacle distances if changed):
 ros2 run amr_robot evaluate_run.py --ros-args -p mission:=2 -p duration:=35.0
 ```
 
+## Supervisor UI (data + camera)
+
+Both launch files start a supervisor, rosbridge (port 9090) and a plain page,
+all on localhost only. Open **http://localhost:8000** to see the numbers and
+the camera picture. Switch off with `supervisor:=false`.
+
+Data (10 Hz, `/amr/supervisor/data`, JSON; `null` = no value for 1 s):
+`lane_error_filtered`, `lane_pose` (camera: lateral, angle, tapes),
+`filtered_imu` (Kalman state: d, theta, gyro_bias) and `odom` (x, y, yaw,
+speed from the start of the run, drifts, display only). The raw IMU is not sent.
+Camera: `/amr/supervisor/camera` (JPEG 320 px wide, 5 Hz).
+
 ## Measure a run (ground truth)
 
 Start in a second terminal right after the launch:

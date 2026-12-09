@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>AMR supervisor</title>
+<style>
+ body{font-family:monospace;margin:1em;background:#fafafa}
+ table{border-collapse:collapse} td{padding:2px 14px 2px 0}
+ td:first-child{color:#555} #cam{width:480px;background:#ddd;display:block;margin-top:1em}
+</style></head><body>
+<h3>AMR supervisor <span id="status">connecting...</span></h3>
+<table id="t"></table>
+<img id="cam" alt="camera">
+<script>
+// plain rosbridge JSON protocol over a WebSocket (no libraries)
+const host = location.hostname || 'localhost';
+const ws = new WebSocket('ws://' + host + ':9090');
+const status = document.getElementById('status');
+const fmt = v => v === null || v === undefined ? '-' : (typeof v === 'number' ? v.toFixed(3) : v);
+function rows(prefix, o, out) {
+  for (const k in o) {
+    if (o[k] !== null && typeof o[k] === 'object') rows(prefix + k + '.', o[k], out);
+    else out.push('<tr><td>' + prefix + k + '</td><td>' + fmt(o[k]) + '</td></tr>');
+  }
+}
+ws.onopen = () => {
+  status.textContent = 'connected';
+  ws.send(JSON.stringify({op:'subscribe', topic:'/amr/supervisor/data', type:'std_msgs/msg/String'}));
+  ws.send(JSON.stringify({op:'subscribe', topic:'/amr/supervisor/camera',
+                          type:'sensor_msgs/msg/CompressedImage'}));
+};
+ws.onclose = () => status.textContent = 'disconnected';
+ws.onmessage = e => {
+  const m = JSON.parse(e.data);
+  if (m.topic === '/amr/supervisor/data') {
+    const out = []; rows('', JSON.parse(m.msg.data), out);
+    document.getElementById('t').innerHTML = out.join('');
+  } else if (m.topic === '/amr/supervisor/camera') {
+    document.getElementById('cam').src = 'data:image/jpeg;base64,' + m.msg.data;
+  }
+};
+</script></body></html>

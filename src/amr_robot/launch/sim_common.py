@@ -18,6 +18,7 @@ from ament_index_python.packages import get_package_share_directory
 
 from launch.actions import (
     DeclareLaunchArgument,
+    ExecuteProcess,
     IncludeLaunchDescription,
     RegisterEventHandler,
     SetEnvironmentVariable,
@@ -69,6 +70,34 @@ def common_arguments():
                               description='Initial robot z [m] (drop-in)'),
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='Initial robot yaw [rad]'),
+    ]
+
+
+def supervisor_argument():
+    return DeclareLaunchArgument(
+        'supervisor', default_value='true',
+        description='Supervisor + rosbridge (port 9090) + UI page (http://localhost:8000)')
+
+
+def supervisor_actions():
+    """Supervisor node, rosbridge websocket and the static UI page.
+
+    Everything listens on localhost only.
+    """
+    condition = IfCondition(LaunchConfiguration('supervisor'))
+    ui_dir = os.path.join(get_package_share_directory('amr_robot'), 'ui')
+    return [
+        Node(package='amr_robot', executable='supervisor.py', output='screen',
+             parameters=[{'use_sim_time': True}], condition=condition),
+        Node(package='rosbridge_server', executable='rosbridge_websocket',
+             output='screen',
+             parameters=[{'port': 9090, 'address': '127.0.0.1',
+                          'use_sim_time': True}],
+             condition=condition),
+        ExecuteProcess(
+            cmd=['python3', '-m', 'http.server', '8000',
+                 '--bind', '127.0.0.1', '--directory', ui_dir],
+            condition=condition),
     ]
 
 

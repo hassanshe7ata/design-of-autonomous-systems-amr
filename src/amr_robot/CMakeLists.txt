@@ -4,7 +4,7 @@ project(amr_robot)
 find_package(ament_cmake REQUIRED)
 
 install(
-  DIRECTORY launch config urdf worlds meshes
+  DIRECTORY launch config urdf worlds meshes ui
   DESTINATION share/${PROJECT_NAME}
 )
 
@@ -20,6 +20,7 @@ install(
     scripts/ultrasonic_sim.py
     scripts/obstacle_detector.py
     scripts/lane_manager.py
+    scripts/supervisor.py
     scripts/drive_test.py
     scripts/evaluate_run.py
   DESTINATION lib/${PROJECT_NAME}

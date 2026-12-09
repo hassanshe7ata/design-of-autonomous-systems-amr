@@ -22,7 +22,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 sys.path.insert(0, os.path.dirname(__file__))
 from sim_common import (common_arguments, error_topic, estimator_argument, simulation,
-                        tuning_file)  # noqa: E402
+                        supervisor_actions, supervisor_argument, tuning_file)  # noqa: E402
 
 START_LINE_X = -5.0              # where the road begins
 OBSTACLE_SIZE = (0.15, 0.20, 0.20)  # m: length, width, height
@@ -80,11 +80,13 @@ def generate_launch_description():
         DeclareLaunchArgument('change_length', default_value='0.7',
                               description='Travel used for a lane change [m]'),
         estimator_argument(),
+        supervisor_argument(),
         DeclareLaunchArgument('enable_control', default_value='true',
                               description='Start pure pursuit'),
         *simulation('two_lane_world.sdf', extra_bridges=[
             '/amr/scan_raw@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan']),
         OpaqueFunction(function=spawn_obstacles),
+        *supervisor_actions(),
         node('lane_detector.py', tuning, {'two_lane': True}),
         node('ultrasonic_sim.py'),
         node('obstacle_detector.py'),
