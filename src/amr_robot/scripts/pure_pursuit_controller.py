@@ -40,6 +40,7 @@ import math
 import time
 
 from geometry_msgs.msg import TwistStamped
+from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Bool, Float32
@@ -68,6 +69,10 @@ ALPHA_E = 0.80          # EMA on vision error (no D term at all)
 CONTROL_RATE = 20.0     # Hz
 STALE_TIMEOUT = 0.5     # s without lane error -> stop
 
+# --- end of the course (odometry x, measured from the start pose) ----
+FINISH_DISTANCE = 10.03  # m: the 10 m lane + 3 cm margin, then stop
+BLIND_FROM = 8.0         # m: past this, a lost lane means "tapes ended"
+
 
 class PurePursuitController(Node):
     def __init__(self):
@@ -84,6 +89,10 @@ class PurePursuitController(Node):
         error_topic = self.declare_parameter(
             'error_topic', '/amr/lane_error').value
 
+        self.finish = self.declare_parameter(
+            'finish_distance', FINISH_DISTANCE).value
+        self.blind_from = self.declare_parameter('blind_from', BLIND_FROM).value
+        self.travel = 0.0               # odometry x from the start pose
         self.stop = False
         self.error = 0.0
         self.last_error_time = None
@@ -93,6 +102,8 @@ class PurePursuitController(Node):
         self.create_subscription(
             Float32, error_topic, self.on_error, 10)
         self.create_subscription(Bool, '/amr/stop', self.on_stop, 10)
+        self.create_subscription(
+            Odometry, '/amr/diff_drive_base_controller/odom', self.on_odom, 10)
         self.cmd_pub = self.create_publisher(
             TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', 10)
         self.create_timer(1.0 / CONTROL_RATE, self.on_timer)
@@ -105,6 +116,13 @@ class PurePursuitController(Node):
         self.error = float(msg.data)
         self.last_error_time = time.monotonic()
 
+    def on_odom(self, msg: Odometry) -> None:
+        self.travel = msg.pose.pose.position.x
+
+    def approach_cap(self) -> float:
+        """Speed limit that falls to 0.1 m/s at the finish, so it stops on the mark."""
+        return max(0.1, self.finish - self.travel + 0.1)
+
     def on_stop(self, msg: Bool) -> None:
         self.stop = msg.data
 
@@ -114,18 +132,18 @@ class PurePursuitController(Node):
         cmd.header.stamp = self.get_clock().now().to_msg()
         cmd.header.frame_id = 'odom'
 
-        if self.stop or now - self.start_time < WARMUP_TIME:
+        if (self.stop or now - self.start_time < WARMUP_TIME
+                or self.travel >= self.finish):
             self.cmd_pub.publish(cmd)
             return
 
         if (self.last_error_time is None
-                or now - self.last_error_time > STALE_TIMEOUT):
+                or now - self.last_error_time > STALE_TIMEOUT
+                or not math.isfinite(self.error)):
             self.e_f = 0.0
-            self.cmd_pub.publish(cmd)
-            return
-
-        if not math.isfinite(self.error):
-            self.e_f = 0.0
+            if self.travel >= self.blind_from:
+                # the tapes have ended: drive straight to the finish distance
+                cmd.twist.linear.x = float(min(self.speed, 0.5, self.approach_cap()))
             self.cmd_pub.publish(cmd)
             return
 
@@ -149,7 +167,7 @@ class PurePursuitController(Node):
             speed *= self.max_wheel / wheel
             steer *= self.max_wheel / wheel
 
-        cmd.twist.linear.x = float(speed)
+        cmd.twist.linear.x = float(min(speed, self.approach_cap()))
         cmd.twist.angular.z = float(steer)
         self.cmd_pub.publish(cmd)
 

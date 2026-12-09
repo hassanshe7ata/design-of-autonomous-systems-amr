@@ -32,7 +32,7 @@ TAPE_INNER_Y = 0.20      # tape inner edge [m]
 ROBOT_HALF = (0.186, 0.136)         # footprint half length, half width [m]
 OUTER_EDGES = (-0.20, 0.65)         # two-lane road, inner edges of outer tapes
 MIDDLE_Y = 0.225                    # two-lane road, middle tape center
-START_LINE_X, FINISH_X = -5.0, 4.6
+START_LINE_X, FINISH_X = -5.0, 5.23     # finish = start x -4.8 + 10.03 m
 OBSTACLE_HALF = (0.075, 0.10)       # box half length, half width [m]
 OBSTACLE_Y = (0.0, 0.45)            # right lane, left lane
 

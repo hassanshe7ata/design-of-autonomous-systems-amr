@@ -21,7 +21,7 @@ Own launch file `mission2.launch.py`. `obstacle_detector` filters the front
 ultrasonic, `lane_manager` ramps a lane shift over 0.7 m when an obstacle is
 closer than 1.3 m, `lane_detector` tracks the three tapes and aims at the
 shifted lane. No obstacle positions are built into the robot's nodes.
-Result: finish in 13.8 s, about 19 cm closest approach, no outer tape touch.
+Result (finish = odometry x 10.03 m, the pure pursuit node stops there; it drives the last stretch blind once the tapes end): about 15.6 s, about 19 cm closest approach, no outer tape touch.
 The middle tape is crossed at each lane change. Tables in `TUNING.md`.
 
 Limits: one forward sensor cannot check that the other lane is free; the
