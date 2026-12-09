@@ -16,7 +16,6 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 
 | Argument | Default | Meaning |
 |---|---|---|
-| `controller` | `pure_pursuit` | `pure_pursuit` (`two_loop`, `pid`: untuned) |
 | `tuning` | `robust` | file `config/tuning_<name>.yaml` (see TUNING.md) |
 | `estimator` | `true` | Kalman filter; `false` = camera only |
 | `gui` | `false` | open the Gazebo window |

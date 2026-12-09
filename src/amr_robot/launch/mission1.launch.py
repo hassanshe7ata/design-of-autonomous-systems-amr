@@ -10,7 +10,7 @@ import sys
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration
 
 from launch_ros.actions import Node
 
@@ -20,13 +20,7 @@ from sim_common import (common_arguments, error_topic, estimator_argument, simul
 
 
 def generate_launch_description():
-    # pid / two_loop are not tuned and always get the default (robust)
-    # lookahead, shared by detector, filter and pure pursuit.
-    tuning = tuning_file(PythonExpression([
-        "'", LaunchConfiguration('tuning'), "' if '",
-        LaunchConfiguration('controller'),
-        "' == 'pure_pursuit' else 'robust'",
-    ]))
+    tuning = tuning_file(LaunchConfiguration('tuning'))
 
     # Kalman filter: camera + IMU + encoders -> /amr/lane_error_filtered.
     state_estimator = Node(
@@ -46,38 +40,9 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}, tuning],
     )
 
-    # Which lane controller runs (both gated by enable_pid:=true):
-    #   controller:=pid           -> pid_controller.py (default)
-    #   controller:=pure_pursuit  -> pure_pursuit_controller.py
     # enable_pid:=false lets manual tests (cmd_vel teleop) run without
-    # a lane controller fighting for the same topic.
-    use_pid = IfCondition(PythonExpression([
-        "'", LaunchConfiguration('enable_pid'), "' == 'true' and '",
-        LaunchConfiguration('controller'), "' == 'pid'",
-    ]))
-    use_pure_pursuit = IfCondition(PythonExpression([
-        "'", LaunchConfiguration('enable_pid'), "' == 'true' and '",
-        LaunchConfiguration('controller'), "' == 'pure_pursuit'",
-    ]))
-
-    two_loop_controller = Node(
-        package='amr_robot',
-        executable='two_loop_controller.py',
-        output='screen',
-        parameters=[{'use_sim_time': True}],
-        condition=IfCondition(PythonExpression([
-            "'", LaunchConfiguration('enable_pid'), "' == 'true' and '",
-            LaunchConfiguration('controller'), "' == 'two_loop'",
-        ])),
-    )
-
-    pid_controller = Node(
-        package='amr_robot',
-        executable='pid_controller.py',
-        output='screen',
-        parameters=[{'use_sim_time': True}],
-        condition=use_pid,
-    )
+    # the lane controller fighting for the same topic.
+    use_pure_pursuit = IfCondition(LaunchConfiguration('enable_pid'))
 
     pure_pursuit_controller = Node(
         package='amr_robot',
@@ -94,14 +59,9 @@ def generate_launch_description():
         supervisor_argument(),
         DeclareLaunchArgument('enable_pid', default_value='true',
                               description='Start the lane controller node'),
-        DeclareLaunchArgument(
-            'controller', default_value='pure_pursuit',
-            description='Lane controller: pure_pursuit, two_loop or pid'),
         *simulation('amr_world.sdf'),
         lane_detector,
         *supervisor_actions(),
         state_estimator,
-        pid_controller,
         pure_pursuit_controller,
-        two_loop_controller,
     ])

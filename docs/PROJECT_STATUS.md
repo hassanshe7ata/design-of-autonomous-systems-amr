@@ -32,8 +32,8 @@ robot assumes it starts in the right lane; walls 0.79 m outside the road.
 Requirement: recover from a 40 cm initial lateral shift (`start_y:=0.4`).
 Controller: pure pursuit with `config/tuning_robust.yaml`. In Gazebo it
 recovers from 40, 45 and 50 cm: from 40 cm within 3 cm after 1.4 s, 0.7 cm
-overshoot. Tables in `TUNING.md`. `pid` and `two_loop` remain in the repo but
-are not tuned or tested on this model.
+overshoot. Tables in `TUNING.md`. The old `pid` and `two_loop`
+controllers are in `archive/`.
 
 ## Robot model (smolGlitch)
 
