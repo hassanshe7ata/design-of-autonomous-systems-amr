@@ -44,16 +44,17 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Bool, Float32
 
+from camera_params import CAM_HFOV
+
 # --- geometry (must match amr_robot.urdf camera) ---------------------
 IMAGE_WIDTH = 640.0
-HORIZONTAL_FOV = 0.934  # rad, Pi Camera v1.3 (53.5 deg)
-FOCAL_PX = (IMAGE_WIDTH / 2.0) / math.tan(HORIZONTAL_FOV / 2.0)  # ~635
+FOCAL_PX = (IMAGE_WIDTH / 2.0) / math.tan(CAM_HFOV / 2.0)  # ~635
 CX = IMAGE_WIDTH / 2.0
 
 # --- pure-pursuit params --------------------------------------------
 LOOKAHEAD_LD = 0.45     # m: virtual path point ahead of the robot
 FORWARD_SPEED = 0.8     # m/s cruise when aligned
-SLOWDOWN = 0.65          # fraction of speed removed at full vision error
+SLOWDOWN = 0.65         # fraction of speed removed at full vision error
 STEER_LIMIT = 2.0       # rad/s clamp on angular.z
 WARMUP_TIME = 1.0       # s: hold zero cmd after spawn drop
 

@@ -29,6 +29,7 @@ from launch.substitutions import (
     EnvironmentVariable,
     LaunchConfiguration,
     PathJoinSubstitution,
+    PythonExpression,
 )
 
 from launch_ros.actions import Node
@@ -69,6 +70,20 @@ def common_arguments():
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='Initial robot yaw [rad]'),
     ]
+
+
+def estimator_argument():
+    return DeclareLaunchArgument(
+        'estimator', default_value='true',
+        description='Kalman filter (camera + IMU + encoders)')
+
+
+def error_topic():
+    """Lane error pure pursuit follows: filtered, or the raw camera error."""
+    return PythonExpression([
+        "'/amr/lane_error_filtered' if '", LaunchConfiguration('estimator'),
+        "' == 'true' else '/amr/lane_error'",
+    ])
 
 
 def simulation(world, extra_bridges=()):

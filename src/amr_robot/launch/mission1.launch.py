@@ -15,12 +15,13 @@ from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
 
 sys.path.insert(0, os.path.dirname(__file__))
-from sim_common import common_arguments, simulation, tuning_file  # noqa: E402
+from sim_common import (common_arguments, error_topic, estimator_argument, simulation,
+                        tuning_file)  # noqa: E402
 
 
 def generate_launch_description():
     # pid / two_loop are not tuned and always get the default (robust)
-    # detector lookahead.
+    # lookahead, shared by detector, filter and pure pursuit.
     tuning = tuning_file(PythonExpression([
         "'", LaunchConfiguration('tuning'), "' if '",
         LaunchConfiguration('controller'),
@@ -35,10 +36,6 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}, tuning],
         condition=IfCondition(LaunchConfiguration('estimator')),
     )
-    error_topic = PythonExpression([
-        "'/amr/lane_error_filtered' if '", LaunchConfiguration('estimator'),
-        "' == 'true' else '/amr/lane_error'",
-    ])
 
     # --- Perception + control (M2) -------------------------------------
     # Lane detector: camera image -> /amr/lane_error
@@ -86,15 +83,14 @@ def generate_launch_description():
         package='amr_robot',
         executable='pure_pursuit_controller.py',
         output='screen',
-        parameters=[{'use_sim_time': True, 'error_topic': error_topic},
+        parameters=[{'use_sim_time': True, 'error_topic': error_topic()},
                     tuning],
         condition=use_pure_pursuit,
     )
 
     return LaunchDescription([
         *common_arguments(),
-        DeclareLaunchArgument('estimator', default_value='true',
-                              description='Kalman filter (camera + IMU + encoders)'),
+        estimator_argument(),
         DeclareLaunchArgument('enable_pid', default_value='true',
                               description='Start the lane controller node'),
         DeclareLaunchArgument(

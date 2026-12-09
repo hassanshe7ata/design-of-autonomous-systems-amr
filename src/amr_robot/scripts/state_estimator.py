@@ -41,7 +41,9 @@ from rclpy.node import Node
 from sensor_msgs.msg import Imu
 from std_msgs.msg import Float32
 
-CAM_HFOV = 0.934        # rad, must match lane_detector.py
+from camera_params import CAM_HFOV
+
+TAN_HALF_FOV = math.tan(CAM_HFOV / 2.0)
 H_LANE = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
 CHI2_GATE = 13.8        # 99.9 % for 2 measurements
 MAX_REJECTS = 10        # outliers in a row before trusting the camera again
@@ -56,6 +58,7 @@ class LaneKalman:
                  q_theta=0.015, q_bias=0.002):
         self.r = np.array([sigma_d, sigma_theta])
         self.q = np.array([q_d, q_theta, q_bias])
+        self.q_cov = np.diag(self.q ** 2)
         self.x = np.zeros(3)
         self.p = np.diag([0.5, 0.5, 0.03]) ** 2
         self.t = None                    # time of the state
@@ -72,7 +75,7 @@ class LaneKalman:
         f = np.array([[1.0, v * math.cos(theta) * dt, 0.0],
                       [0.0, 1.0, -dt],
                       [0.0, 0.0, 1.0]])
-        self.p = f @ self.p @ f.T + np.diag(self.q ** 2) * dt
+        self.p = f @ self.p @ f.T + self.q_cov * dt
         if abs(v) < 0.005 and abs(gyro) < 0.1:       # standing still
             self._correct(np.array([[0.0, 0.0, 1.0]]),
                           np.array([gyro - self.x[2]]),
@@ -130,9 +133,9 @@ class LaneKalman:
 
     def lane_error(self, lookahead, shift=0.0):
         """Same quantity as lane_detector.py: where the lane point appears."""
-        d, theta = self.x[0] - shift, self.x[1]
+        d, theta = float(self.x[0]) - shift, float(self.x[1])
         y = -d / math.cos(theta) - lookahead * math.tan(theta)
-        return float(np.clip(-(y / lookahead) / math.tan(CAM_HFOV / 2.0), -1.0, 1.0))
+        return max(-1.0, min(1.0, -(y / lookahead) / TAN_HALF_FOV))
 
 
 class StateEstimator(Node):
@@ -170,12 +173,12 @@ class StateEstimator(Node):
     def on_imu(self, msg: Imu) -> None:
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         self.filter.predict(t, self.v, msg.angular_velocity.z)
-        if not self.filter.ready:
-            self.error_pub.publish(Float32(data=math.nan))
-            return
-        lost = t - self.filter.last_lane > self.coast
+        ready = self.filter.ready
+        lost = not ready or t - self.filter.last_lane > self.coast
         self.error_pub.publish(Float32(data=math.nan if lost else
                                        self.filter.lane_error(self.lookahead, self.shift)))
+        if not ready:
+            return
         state = Vector3Stamped()
         state.header.stamp = msg.header.stamp
         state.vector.x, state.vector.y, state.vector.z = map(float, self.filter.x)

@@ -10,6 +10,7 @@ Publishes:
           (two-lane road: target minus lane_shift, i.e. the RIGHT lane)
                       y = lane direction relative to the robot [rad, + CCW]
                       z = tapes used (2, or 1 = less reliable)
+    /amr/camera_debug sensor_msgs/Image  (annotated copy for tuning)
 
 Two-lane road (parameter two_lane, Mission 2): the three tapes are tracked,
 starting from the assumption that the robot is in the right lane.
@@ -18,7 +19,6 @@ starting from the assumption that the robot is in the right lane.
 a change.  Each lane center is the middle of ITS OWN two tapes as measured,
 and the tape spacing is learned from the image, so an imperfect camera
 calibration does not offset the target after a lane change.
-    /amr/camera_debug sensor_msgs/Image  (annotated copy for tuning)
 
 Error convention:
     The lane center point LOOKAHEAD metres ahead of the robot is
@@ -50,11 +50,12 @@ from rclpy.node import Node
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
+from camera_params import CAM_HFOV
+
 # --- camera model (must match urdf/amr_robot.urdf) ------------------------
 CAM_X = 0.12            # m, camera ahead of the chassis origin
 CAM_Z = 0.30            # m, camera height above the floor (short mast)
 CAM_PITCH = 0.45        # rad, tilted down
-CAM_HFOV = 0.934        # rad, Pi Camera v1.3 (53.5 deg)
 
 # --- lane model -----------------------------------------------------------
 TAPE_SPACING = 0.45     # m between tape centers (40 cm lane + 5 cm tape)

@@ -24,5 +24,6 @@ install(
     scripts/evaluate_run.py
   DESTINATION lib/${PROJECT_NAME}
 )
+install(FILES scripts/camera_params.py DESTINATION lib/${PROJECT_NAME})
 
 ament_package()

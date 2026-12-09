@@ -15,13 +15,14 @@ import sys
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration, PythonExpression
+from launch.substitutions import LaunchConfiguration
 
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 sys.path.insert(0, os.path.dirname(__file__))
-from sim_common import common_arguments, simulation, tuning_file  # noqa: E402
+from sim_common import (common_arguments, error_topic, estimator_argument, simulation,
+                        tuning_file)  # noqa: E402
 
 START_LINE_X = -5.0              # where the road begins
 OBSTACLE_SIZE = (0.15, 0.20, 0.20)  # m: length, width, height
@@ -59,10 +60,6 @@ def number(name):
 def generate_launch_description():
     tuning = tuning_file(LaunchConfiguration('tuning'))
     sim = {'use_sim_time': True}
-    error_topic = PythonExpression([
-        "'/amr/lane_error_filtered' if '", LaunchConfiguration('estimator'),
-        "' == 'true' else '/amr/lane_error'",
-    ])
 
     def node(executable, *parameters, **kwargs):
         return Node(package='amr_robot', executable=executable, output='screen',
@@ -82,8 +79,7 @@ def generate_launch_description():
                               description='Change lane when an obstacle is this close [m]'),
         DeclareLaunchArgument('change_length', default_value='0.7',
                               description='Travel used for a lane change [m]'),
-        DeclareLaunchArgument('estimator', default_value='true',
-                              description='Kalman filter (camera + IMU + encoders)'),
+        estimator_argument(),
         DeclareLaunchArgument('enable_control', default_value='true',
                               description='Start pure pursuit'),
         *simulation('two_lane_world.sdf', extra_bridges=[
@@ -98,6 +94,6 @@ def generate_launch_description():
         }),
         node('state_estimator.py', tuning,
              condition=IfCondition(LaunchConfiguration('estimator'))),
-        node('pure_pursuit_controller.py', tuning, {'error_topic': error_topic},
+        node('pure_pursuit_controller.py', tuning, {'error_topic': error_topic()},
              condition=IfCondition(LaunchConfiguration('enable_control'))),
     ])
