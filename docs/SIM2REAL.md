@@ -135,13 +135,33 @@ or uneven roller contact: fix that before tuning.
 - Step the command and time the wheel to 90 % speed. Up to about 0.1 s is
   close to the simulation.
 
-### 3.5 Camera
-- Pi Camera v1.3: some 640x480 modes crop the sensor and narrow the view. Use
-  a full-field mode (for example 1296x972) scaled down to 640x480, and check
-  that a 1 m wide object fills the image at about 0.99 m distance.
-- The holder must be rigid: vibration changes the tilt.
-- Measure height, forward position and tilt. Calibrate the lens
-  (`camera_calibration`) and feed **undistorted** images if lines look curved.
+### 3.5 Camera (calibration, in this order)
+The simulated camera is ideal. The detector turns every pixel into a point on
+the floor using six numbers (height, forward offset, tilt, field of view, image
+size, no distortion), so each must be checked on the real camera.
+
+1. **Mount and mode.** The holder must be rigid: vibration changes the tilt.
+   Pi Camera v1.3: some 640x480 modes crop the sensor and narrow the view. Use
+   a full-field mode (for example 1296x972) scaled down to 640x480, and check
+   that a 1 m wide object fills the image at about 0.99 m distance.
+2. **Height and forward offset.** Measure the lens centre above the floor and
+   ahead of the robot centre with a ruler (1 cm is enough).
+3. **Tilt (matters most).** Put a tape mark or marker 1.0 m ahead of the robot
+   centre on the floor. Adjust `CAM_PITCH` until the detector sees it at 1.0 m.
+   The simulation still passed with a tilt error of 0.03 rad, but the margin
+   gets smaller; larger errors were not tested.
+4. **Field of view.** Put two marks a known width apart at a known distance and
+   compute the angle, or take it from the checkerboard in the next step.
+   Set `CAM_HFOV` in `scripts/camera_params.py` (the detector, the filter and
+   the controller read it from there).
+5. **Lens distortion.** Calibrate with a printed checkerboard
+   (`camera_calibration`). Do it if the tapes look bent in `/amr/camera_debug`,
+   especially near the image edges. If yes, feed **undistorted** images to the
+   detector. The tapes at the edges matter in the start-up case, when the
+   robot is 40-50 cm off centre.
+6. **Write the values** into section 7, into `camera_params.py` and the detector
+   constants, and into the URDF camera so the simulation matches (section 6).
+
 - Verify with the robot standing still on the track:
 
       ros2 topic echo /amr/lane_pose
@@ -244,6 +264,7 @@ session. Keep a short log: date, battery level, values changed, result.
 | Wheel radius [m] | 0.046 | | |
 | Camera x / z / tilt | 0.12 / 0.30 / 0.45 | | |
 | Camera horizontal FOV [rad] | 0.934 | | |
+| Lens distortion (checkerboard) | none | | |
 | End-to-end delay [s] | ~0 | | |
 | Brightness threshold | 60 | | |
 | Gyro bias / noise [rad/s] | 0.01 / 0.01 | | |
