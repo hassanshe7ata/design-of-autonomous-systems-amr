@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sltp_graph version="1.1" packageUris="http://schema.mathworks.com/mf0/sltp_mm/R2025a_202406271200">
+  <sltp.mm.core.Context type="sltp.mm.core.Context" uuid="71a0e3b0-a9d9-43f1-b584-fdc0f7048137">
+    <priorityDirection>HighNumberLast</priorityDirection>
+    <defaultBarrierBehavior type="sltp.mm.core.BarrierBehavior" uuid="ded0dd58-edd6-473e-a3a5-e7c220244ceb"/>
+    <defaultEventBehavior type="sltp.mm.core.EventBehavior" uuid="6fed357c-e83a-4978-bd97-54efd57e3b70"/>
+    <editorState type="sltp.mm.core.EditorState" uuid="832be0d1-18f6-45c3-a03d-ea3b5945caea">
+      <isSynchronized>true</isSynchronized>
+      <panelState type="sltp.mm.core.EditorPanelState" uuid="a03db2de-5d46-4668-b029-e2cf0ffd2861"/>
+    </editorState>
+    <rootTask type="sltp.mm.core.Task" uuid="7b8778cf-f09f-4d84-b24d-ed6aebd60c74">
+      <context type="sltp.mm.core.Context" uuid="71a0e3b0-a9d9-43f1-b584-fdc0f7048137"/>
+      <explicit>false</explicit>
+      <name>Default</name>
+      <priority>-2147483648</priority>
+      <subgraph type="sltp.mm.core.Graph" uuid="449103cd-41ee-421a-8248-2dffb4e44a70">
+        <tasks type="sltp.mm.core.Task" uuid="063dfa71-cb8c-4fb0-ae21-6ceb3be4364d">
+          <baseTask>true</baseTask>
+          <context type="sltp.mm.core.Context" uuid="71a0e3b0-a9d9-43f1-b584-fdc0f7048137"/>
+          <explicit>false</explicit>
+          <id>1</id>
+          <isTimed>true</isTimed>
+          <name>Cont</name>
+          <priority>40</priority>
+          <rates type="sltp.mm.core.Rate" uuid="cc76ce27-d7f2-4782-b576-015f26ec98e5">
+            <annotation>Cont</annotation>
+            <color>255</color>
+            <hasBlocks>true</hasBlocks>
+            <identifier>Continuous00</identifier>
+            <rateIndex>0</rateIndex>
+            <rateSpec type="sltp.mm.core.RateSpec">
+              <period>0.0</period>
+            </rateSpec>
+            <sti>0</sti>
+          </rates>
+          <rates type="sltp.mm.core.Rate" uuid="9e440b30-7017-4f95-b502-bd1a0b43c194">
+            <annotation>D1</annotation>
+            <color>-12240129</color>
+            <hasBlocks>true</hasBlocks>
+            <rateIndex>1</rateIndex>
+            <rateSpec type="sltp.mm.core.RateSpec">
+              <period>.0001</period>
+            </rateSpec>
+            <sti>1</sti>
+          </rates>
+        </tasks>
+      </subgraph>
+    </rootTask>
+  </sltp.mm.core.Context>
+</sltp_graph>

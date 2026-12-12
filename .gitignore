@@ -7,3 +7,20 @@ __pycache__/
 .vscode/ipch/
 urdf.zip
 oldfirmware/
+
+# Unity / MATLAB / Simulink / Pixi (Windows Co-Simulation)
+.pixi/
+Library/
+Temp/
+Logs/
+obj/
+.vs/
+UserSettings/
+slprj/
+slprj1/
+*.slxc
+*.autosave
+*.asv
+*.log
+*.egg-info/
+*.zip
