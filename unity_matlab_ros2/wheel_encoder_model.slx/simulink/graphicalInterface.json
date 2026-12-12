@@ -1,0 +1,27 @@
+{
+    "GraphicalInterface":{
+        "ExternalFileReferences":[
+            {
+                "Path":"$bdroot\/Low-Pass Filter (Discrete or Continuous)",
+                "Reference":"eeGeneralControl\/Low-Pass Filter\n(Discrete or Continuous)",
+                "SID":"18",
+                "Type":"LIBRARY_BLOCK"
+            },
+            {
+                "Path":"$bdroot\/hall effect sensor\/Compare To Constant",
+                "Reference":"simulink\/Logic and Bit\nOperations\/Compare\nTo Constant",
+                "SID":"7",
+                "Type":"LIBRARY_BLOCK"
+            },
+            {
+                "Path":"$bdroot\/hall effect sensor\/Compare To Constant1",
+                "Reference":"simulink\/Logic and Bit\nOperations\/Compare\nTo Constant",
+                "SID":"12",
+                "Type":"LIBRARY_BLOCK"
+            }
+        ],
+        "PreCompExecutionDomainType":"Unset",
+        "SimulinkSubDomainType":"Simulink",
+        "SolverName":"ode1"
+    }
+}

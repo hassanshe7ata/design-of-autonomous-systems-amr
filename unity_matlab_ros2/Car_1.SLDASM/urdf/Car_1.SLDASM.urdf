@@ -1,0 +1,259 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This URDF was automatically created by SolidWorks to URDF Exporter! Originally created by Stephen Brawner (brawner@gmail.com) 
+     Commit Version: 1.6.0-4-g7f85cfe  Build Version: 1.6.7995.38578
+     For more information, please see http://wiki.ros.org/sw_urdf_exporter -->
+<robot
+  name="Car_1.SLDASM">
+  <link
+    name="Car">
+    <inertial>
+      <origin
+        xyz="-5.7491E-07 -0.04367 0.00045179"
+        rpy="0 0 0" />
+      <mass
+        value="2.3644" />
+      <inertia
+        ixx="0.0072587"
+        ixy="1.8942E-09"
+        ixz="-9.5234E-08"
+        iyy="0.0074406"
+        iyz="-6.6884E-18"
+        izz="0.0017479" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/Car.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="1 1 1 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/Car.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <link
+    name="FR_Wheel">
+    <inertial>
+      <origin
+        xyz="-0.073626 0.00022107 -6.8974E-05"
+        rpy="0 0 0" />
+      <mass
+        value="0.46839" />
+      <inertia
+        ixx="0.00020002"
+        ixy="-1.5979E-09"
+        ixz="1.6993E-10"
+        iyy="0.00015859"
+        iyz="-4.6626E-06"
+        izz="0.00016871" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/FR_Wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.79216 0.81961 0.93333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/FR_Wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="FR_Joint"
+    type="continuous">
+    <origin
+      xyz="-0.11125 -0.111 0.14002"
+      rpy="0 0 0" />
+    <parent
+      link="Car" />
+    <child
+      link="FR_Wheel" />
+    <axis
+      xyz="1 0 0" />
+  </joint>
+  <link
+    name="FL_Wheel">
+    <inertial>
+      <origin
+        xyz="-0.0013752 4.8495E-05 2.6287E-05"
+        rpy="0 0 0" />
+      <mass
+        value="0.20536" />
+      <inertia
+        ixx="8.8757E-05"
+        ixy="-2.7283E-07"
+        ixz="-3.7135E-06"
+        iyy="6.9638E-05"
+        iyz="1.262E-06"
+        izz="7.5228E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/FL_Wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.79216 0.81961 0.93333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/FL_Wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="FL_Joint"
+    type="continuous">
+    <origin
+      xyz="0.11125 -0.111 0.14002"
+      rpy="0 0 0" />
+    <parent
+      link="Car" />
+    <child
+      link="FL_Wheel" />
+    <axis
+      xyz="1 0 0" />
+  </joint>
+  <link
+    name="RR_Wheel">
+    <inertial>
+      <origin
+        xyz="0.0013752 -3.3789E-06 -5.5058E-05"
+        rpy="0 0 0" />
+      <mass
+        value="0.20536" />
+      <inertia
+        ixx="8.8757E-05"
+        ixy="-3.2519E-06"
+        ixz="-1.8137E-06"
+        iyy="7.3268E-05"
+        iyz="2.9508E-06"
+        izz="7.1598E-05" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/RR_Wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.79216 0.81961 0.93333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/RR_Wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="RR_Joint"
+    type="continuous">
+    <origin
+      xyz="-0.11125 -0.111 -0.14002"
+      rpy="0 0 0" />
+    <parent
+      link="Car" />
+    <child
+      link="RR_Wheel" />
+    <axis
+      xyz="1 0 0" />
+  </joint>
+  <link
+    name="RL_Wheel">
+    <inertial>
+      <origin
+        xyz="0.073626 -0.00023067 -4.3062E-06"
+        rpy="0 0 0" />
+      <mass
+        value="0.46839" />
+      <inertia
+        ixx="0.00020002"
+        ixy="-5.5172E-10"
+        ixz="1.5092E-09"
+        iyy="0.00016183"
+        iyz="6.6371E-06"
+        izz="0.00016547" />
+    </inertial>
+    <visual>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/RL_Wheel.STL" />
+      </geometry>
+      <material
+        name="">
+        <color
+          rgba="0.79216 0.81961 0.93333 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin
+        xyz="0 0 0"
+        rpy="0 0 0" />
+      <geometry>
+        <mesh
+          filename="package://Car_1.SLDASM/meshes/RL_Wheel.STL" />
+      </geometry>
+    </collision>
+  </link>
+  <joint
+    name="RL_Joint"
+    type="continuous">
+    <origin
+      xyz="0.11125 -0.111 -0.14002"
+      rpy="0 0 0" />
+    <parent
+      link="Car" />
+    <child
+      link="RL_Wheel" />
+    <axis
+      xyz="1 0 0" />
+  </joint>
+</robot>

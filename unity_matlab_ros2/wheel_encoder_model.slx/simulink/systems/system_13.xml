@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <P Name="Location">[223, 338, 826, 833]</P>
+  <P Name="SIDHighWatermark">33</P>
+  <Block BlockType="Inport" Name="A" SID="13::1">
+    <P Name="Position">[20, 101, 40, 119]</P>
+    <P Name="ZOrder">-1</P>
+  </Block>
+  <Block BlockType="Inport" Name="B" SID="13::28">
+    <P Name="Position">[20, 136, 40, 154]</P>
+    <P Name="ZOrder">19</P>
+    <P Name="Port">2</P>
+  </Block>
+  <Block BlockType="Inport" Name="PPR" SID="13::29">
+    <P Name="Position">[20, 171, 40, 189]</P>
+    <P Name="ZOrder">20</P>
+    <P Name="Port">3</P>
+  </Block>
+  <Block BlockType="Inport" Name="Ts" SID="13::30">
+    <P Name="Position">[20, 206, 40, 224]</P>
+    <P Name="ZOrder">21</P>
+    <P Name="Port">4</P>
+  </Block>
+  <Block BlockType="Demux" Name=" Demux " SID="13::26">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[270, 280, 320, 320]</P>
+    <P Name="ZOrder">17</P>
+    <P Name="Outputs">1</P>
+  </Block>
+  <Block BlockType="S-Function" Name=" SFunction " SID="13::25">
+    <P Name="Tag">Stateflow S-Function 2</P>
+    <PortCounts in="4" out="5"/>
+    <P Name="Position">[180, 105, 230, 225]</P>
+    <P Name="ZOrder">16</P>
+    <P Name="FunctionName">sf_sfun</P>
+    <P Name="PortCounts">[4 5]</P>
+    <P Name="SFunctionDeploymentMode">off</P>
+    <P Name="EnableBusSupport">off</P>
+    <P Name="SFcnIsStateOwnerBlock">off</P>
+    <PortProperties>
+      <Port Type="out" Index="2">
+        <P Name="Name">ticks</P>
+      </Port>
+      <Port Type="out" Index="3">
+        <P Name="Name">dir</P>
+      </Port>
+      <Port Type="out" Index="4">
+        <P Name="Name">angle_rad</P>
+      </Port>
+      <Port Type="out" Index="5">
+        <P Name="Name">rpm</P>
+      </Port>
+    </PortProperties>
+  </Block>
+  <Block BlockType="Terminator" Name=" Terminator " SID="13::27">
+    <P Name="Position">[460, 291, 480, 309]</P>
+    <P Name="ZOrder">18</P>
+  </Block>
+  <Block BlockType="Outport" Name="ticks" SID="13::5">
+    <P Name="Position">[460, 101, 480, 119]</P>
+    <P Name="ZOrder">-5</P>
+  </Block>
+  <Block BlockType="Outport" Name="dir" SID="13::31">
+    <P Name="Position">[460, 136, 480, 154]</P>
+    <P Name="ZOrder">22</P>
+    <P Name="Port">2</P>
+  </Block>
+  <Block BlockType="Outport" Name="angle_rad" SID="13::32">
+    <P Name="Position">[460, 171, 480, 189]</P>
+    <P Name="ZOrder">23</P>
+    <P Name="Port">3</P>
+  </Block>
+  <Block BlockType="Outport" Name="rpm" SID="13::33">
+    <P Name="Position">[460, 206, 480, 224]</P>
+    <P Name="ZOrder">24</P>
+    <P Name="Port">4</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">44</P>
+    <P Name="Src">13::1#out:1</P>
+    <P Name="Dst">13::25#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">45</P>
+    <P Name="Src">13::28#out:1</P>
+    <P Name="Points">[60, 0; 0, 5]</P>
+    <P Name="Dst">13::25#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">46</P>
+    <P Name="Src">13::29#out:1</P>
+    <P Name="Dst">13::25#in:3</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">47</P>
+    <P Name="Src">13::30#out:1</P>
+    <P Name="Points">[60, 0; 0, -5]</P>
+    <P Name="Dst">13::25#in:4</P>
+  </Line>
+  <Line>
+    <P Name="Name">ticks</P>
+    <P Name="ZOrder">48</P>
+    <P Name="Labels">[0, 0]</P>
+    <P Name="Src">13::25#out:2</P>
+    <P Name="Points">[43, 0; 0, -30]</P>
+    <P Name="Dst">13::5#in:1</P>
+  </Line>
+  <Line>
+    <P Name="Name">dir</P>
+    <P Name="ZOrder">49</P>
+    <P Name="Labels">[0, 0]</P>
+    <P Name="Src">13::25#out:3</P>
+    <P Name="Points">[85, 0; 0, -20]</P>
+    <P Name="Dst">13::31#in:1</P>
+  </Line>
+  <Line>
+    <P Name="Name">angle_rad</P>
+    <P Name="ZOrder">50</P>
+    <P Name="Labels">[0, 0]</P>
+    <P Name="Src">13::25#out:4</P>
+    <P Name="Points">[128, 0; 0, -10]</P>
+    <P Name="Dst">13::32#in:1</P>
+  </Line>
+  <Line>
+    <P Name="Name">rpm</P>
+    <P Name="ZOrder">51</P>
+    <P Name="Labels">[0, 0]</P>
+    <P Name="Src">13::25#out:5</P>
+    <P Name="Dst">13::33#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">52</P>
+    <P Name="Src">13::26#out:1</P>
+    <P Name="Dst">13::27#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">53</P>
+    <P Name="Src">13::25#out:1</P>
+    <P Name="Points">[15, 0; 0, 185]</P>
+    <P Name="Dst">13::26#in:1</P>
+  </Line>
+</System>

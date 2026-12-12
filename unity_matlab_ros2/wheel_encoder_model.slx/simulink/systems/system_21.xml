@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="utf-8"?>
+<System>
+  <P Name="Location">[-1, -6, 1537, 817]</P>
+  <P Name="ZoomFactor">123</P>
+  <Block BlockType="Inport" Name="angle" SID="22">
+    <P Name="Position">[-40, 43, -10, 57]</P>
+    <P Name="ZOrder">13</P>
+  </Block>
+  <Block BlockType="Sum" Name="Add" SID="9">
+    <PortCounts in="2" out="1"/>
+    <P Name="Position">[185, 132, 215, 163]</P>
+    <P Name="ZOrder">9</P>
+    <P Name="IconShape">rectangular</P>
+  </Block>
+  <Block BlockType="Reference" Name="Compare&#xA;To Constant" SID="7">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[340, 35, 370, 65]</P>
+    <P Name="ZOrder">7</P>
+    <P Name="LibraryVersion">8.0</P>
+    <P Name="SourceBlock">simulink/Logic and Bit
+Operations/Compare
+To Constant</P>
+    <P Name="SourceType">Compare To Constant</P>
+    <InstanceData>
+      <P Name="RTWMemSecFuncInitTerm">Inherit from model</P>
+      <P Name="RTWMemSecFuncExecute">Inherit from model</P>
+      <P Name="RTWMemSecDataConstants">Inherit from model</P>
+      <P Name="RTWMemSecDataInternal">Inherit from model</P>
+      <P Name="RTWMemSecDataParameters">Inherit from model</P>
+      <P Name="ContentPreviewEnabled">on</P>
+      <P Name="relop">&gt;=</P>
+      <P Name="const">0</P>
+      <P Name="OutDataTypeStr">boolean</P>
+      <P Name="ZeroCross">on</P>
+    </InstanceData>
+  </Block>
+  <Block BlockType="Reference" Name="Compare&#xA;To Constant1" SID="12">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[340, 135, 370, 165]</P>
+    <P Name="ZOrder">12</P>
+    <P Name="LibraryVersion">8.0</P>
+    <P Name="SourceBlock">simulink/Logic and Bit
+Operations/Compare
+To Constant</P>
+    <P Name="SourceType">Compare To Constant</P>
+    <InstanceData>
+      <P Name="RTWMemSecFuncInitTerm">Inherit from model</P>
+      <P Name="RTWMemSecFuncExecute">Inherit from model</P>
+      <P Name="RTWMemSecDataConstants">Inherit from model</P>
+      <P Name="RTWMemSecDataInternal">Inherit from model</P>
+      <P Name="RTWMemSecDataParameters">Inherit from model</P>
+      <P Name="ContentPreviewEnabled">on</P>
+      <P Name="relop">&gt;=</P>
+      <P Name="const">0</P>
+      <P Name="OutDataTypeStr">boolean</P>
+      <P Name="ZeroCross">on</P>
+    </InstanceData>
+  </Block>
+  <Block BlockType="Constant" Name="Constant" SID="10">
+    <P Name="Position">[110, 140, 140, 170]</P>
+    <P Name="ZOrder">10</P>
+    <P Name="Value">pi/2</P>
+  </Block>
+  <Block BlockType="Trigonometry" Name="Trigonometric&#xA;Function" SID="6">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[260, 35, 290, 65]</P>
+    <P Name="ZOrder">6</P>
+  </Block>
+  <Block BlockType="Trigonometry" Name="Trigonometric&#xA;Function1" SID="11">
+    <PortCounts in="1" out="1"/>
+    <P Name="Position">[260, 135, 290, 165]</P>
+    <P Name="ZOrder">11</P>
+  </Block>
+  <Block BlockType="Gain" Name="angle2pulses" SID="4">
+    <P Name="Position">[55, 22, 115, 78]</P>
+    <P Name="ZOrder">4</P>
+    <P Name="Gain">600</P>
+  </Block>
+  <Block BlockType="Outport" Name="A" SID="23">
+    <P Name="Position">[555, 43, 585, 57]</P>
+    <P Name="ZOrder">14</P>
+  </Block>
+  <Block BlockType="Outport" Name="B" SID="24">
+    <P Name="Position">[555, 143, 585, 157]</P>
+    <P Name="ZOrder">15</P>
+    <P Name="Port">2</P>
+  </Block>
+  <Line>
+    <P Name="ZOrder">13</P>
+    <P Name="Src">9#out:1</P>
+    <P Name="Dst">11#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">39</P>
+    <P Name="Src">7#out:1</P>
+    <P Name="Dst">23#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">11</P>
+    <P Name="Src">10#out:1</P>
+    <P Name="Dst">9#in:2</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">38</P>
+    <P Name="Src">22#out:1</P>
+    <P Name="Dst">4#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">3</P>
+    <P Name="Src">4#out:1</P>
+    <P Name="Points">[40, 0]</P>
+    <Branch>
+      <P Name="ZOrder">19</P>
+      <P Name="Dst">6#in:1</P>
+    </Branch>
+    <Branch>
+      <P Name="ZOrder">10</P>
+      <P Name="Points">[0, 90]</P>
+      <P Name="Dst">9#in:1</P>
+    </Branch>
+  </Line>
+  <Line>
+    <P Name="ZOrder">5</P>
+    <P Name="Src">6#out:1</P>
+    <P Name="Dst">7#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">40</P>
+    <P Name="Src">12#out:1</P>
+    <P Name="Dst">24#in:1</P>
+  </Line>
+  <Line>
+    <P Name="ZOrder">15</P>
+    <P Name="Src">11#out:1</P>
+    <P Name="Dst">12#in:1</P>
+  </Line>
+</System>
