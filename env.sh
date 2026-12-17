@@ -20,6 +20,9 @@ unset LOCPATH
 else
 export ROS_AUTOMATIC_DISCOVERY_RANGE=${ROS_AUTOMATIC_DISCOVERY_RANGE:-LOCALHOST}
 fi
+# Own ROS domain on the PC and the Pi: no crosstalk with other robots or
+# simulations on the same network.
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-32}
 
 source /opt/ros/jazzy/setup.bash
 if [ -f "$_WS/install/setup.bash" ]; then
