@@ -12,7 +12,8 @@ Device switches, to test one thing at a time:
 
 Lane detector runs when there is a camera, the Kalman filter when there are
 a camera and the IMU (estimator:=false turns it off).  drive starts no
-controller; the keyboard runs in robot.sh.  The same nodes and topics as
+controller; the keyboard runs in robot.sh.  In the missions pure pursuit
+waits for /amr/go, sent by the console in robot.sh (Enter).  The same nodes and topics as
 mission1/mission2.launch.py, with use_sim_time false and the parameters of
 config/robot_hw.yaml.
 """
@@ -110,6 +111,7 @@ def setup(context):
             error_topic = '/amr/lane_error_filtered' if use_filter else '/amr/lane_error'
             actions.append(node('pure_pursuit_controller.py', tuning, camera_yaml,
                                 hardware, {'error_topic': error_topic,
+                                           'wait_for_go': flag('wait_for_go'),
                                            'forward_speed': float(arg('forward_speed'))}))
 
     # --- supervisor (localhost only: open it through an SSH tunnel) --------
@@ -141,8 +143,11 @@ def generate_launch_description():
         DeclareLaunchArgument('ultrasonic', default_value='true'),
         DeclareLaunchArgument('estimator', default_value='true',
                               description='Kalman filter (needs camera and IMU)'),
-        DeclareLaunchArgument('supervisor', default_value='true',
-                              description='Supervisor + rosbridge 9090 + page 8000 (localhost)'),
+        DeclareLaunchArgument('supervisor', default_value='false',
+                              description='Supervisor + rosbridge 9090 + page 8000 (localhost); '
+                                          'off: it costs CPU the lane detector needs'),
+        DeclareLaunchArgument('wait_for_go', default_value='true',
+                              description='Missions: hold still until /amr/go (robot.sh console)'),
         DeclareLaunchArgument('tuning', default_value='robust',
                               description='config/tuning_<name>.yaml'),
         DeclareLaunchArgument('forward_speed', default_value='0.3',

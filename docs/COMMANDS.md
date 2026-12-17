@@ -54,7 +54,7 @@ ros2 run amr_robot evaluate_run.py --ros-args -p mission:=2 -p duration:=35.0
 
 ## Supervisor UI (data + camera)
 
-Both launch files start a supervisor, rosbridge (port 9090) and a plain page,
+Both simulation launch files start a supervisor, rosbridge (port 9090) and a plain page,
 all on localhost only. Open **http://localhost:8000** to see the numbers and
 the camera picture. Switch off with `supervisor:=false`.
 
@@ -101,15 +101,47 @@ drivers and the same perception and control nodes, with
 
 ```bash
 git pull && ./build.sh && source env.sh
-./robot.sh drive [args]      # keyboard driving (same keys as drive.sh)
 ./robot.sh mission1 [args]   # lane following
 ./robot.sh mission2 [args]   # obstacle avoidance
+./robot.sh drive [args]      # keyboard driving (same keys as drive.sh), for tests
 ./robot.sh stop              # all motors to zero
 ```
 
-The motors are set to zero whenever `robot.sh` ends. In drive mode the
-launch output goes to `log/robot_launch.log`, and the keyboard speed limit
-is `MAX_SPEED` (default 0.3 m/s): `MAX_SPEED=0.5 ./robot.sh drive`.
+Launch output goes to `log/robot_launch.log` (`tail -f` it in a second SSH
+terminal). The motors are set to zero whenever `robot.sh` ends. Keyboard
+speed limit in drive mode: `MAX_SPEED` (default 0.3 m/s), e.g.
+`MAX_SPEED=0.5 ./robot.sh drive`.
+
+**Missions: controlled start.** Put the robot on the start mark, then run
+the mission. The console shows which inputs are alive (`odom`, `imu`,
+`camera` with the number of tapes, the obstacle distance) and the robot
+stands still (the IMU measures its gyro bias meanwhile). When the lane is
+found it shows `READY`:
+
+| Key | Action |
+|---|---|
+| Enter | go (also: continue after a hold) |
+| `s` or space | hold: stop where it is |
+| `g` | go even if not ready |
+| `q` | quit: ends the launch, motors to zero |
+
+While running it shows the distance travelled and the time. Pure pursuit
+stops by itself at the finish (10.44 m of odometry).
+
+**Field runs: start inside tmux.** Everything started from an SSH session
+belongs to that session: when the connection drops, the Pi sends it a
+hangup signal and `robot.sh`, the launch and all nodes end (motors stop).
+The robot itself never needs the network, so start it in tmux, which keeps
+running on the Pi without the connection:
+
+```bash
+tmux new -s run            # then ./robot.sh mission1
+# connection lost: ssh in again, then
+tmux attach -t run
+```
+
+While the connection is down there is no remote stop: the power switch is
+the emergency stop.
 
 | Argument | Default | Meaning |
 |---|---|---|
@@ -118,7 +150,8 @@ is `MAX_SPEED` (default 0.3 m/s): `MAX_SPEED=0.5 ./robot.sh drive`.
 | `camera` | `libcamera` | `libcamera` (camera_ros), `v4l2` (v4l2_camera) or `none` -> `/amr/camera` |
 | `ultrasonic` | `true` | `hcsr04_driver.py` -> `/amr/range` (needs python3-lgpio) |
 | `estimator` | `true` | Kalman filter (only with camera and IMU) |
-| `supervisor` | `true` | supervisor, rosbridge, page; localhost only |
+| `supervisor` | `false` | supervisor, rosbridge, page (localhost only); off by default, it takes CPU from the lane detector. Monitor with `ros2 topic echo/hz` over SSH instead |
+| `wait_for_go` | `true` | missions: pure pursuit holds still until Enter in the console |
 | `forward_speed` | `0.3` | mission cruise speed [m/s] (sim tuning 0.8; SIM2REAL.md section 4) |
 | `tuning`, `trigger_distance`, `change_length` | as in simulation | |
 
@@ -126,7 +159,7 @@ A device that is switched off or whose package is missing is skipped; the
 launch prints `not started: ...`. On the Pi `env.sh` keeps ROS traffic on the
 Pi itself (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`), so other robots on the
 network cannot drive this one. Use a second SSH terminal (with
-`source env.sh`) for `ros2 topic echo`. For the supervisor page, connect with
+`source env.sh`) for `ros2 topic echo`. For the supervisor page (`supervisor:=true`), connect with
 a tunnel and open http://localhost:8000 on the laptop:
 
 ```bash
@@ -139,7 +172,7 @@ Before: I2C enabled, user in the `i2c` group (and `gpio` for the
 ultrasonic), `i2cdetect -y 1` shows `34` (motor board) and `68` (MPU6050).
 
 1. **Motors, wheels off the ground**
-   `./robot.sh drive camera:=none imu:=false ultrasonic:=false supervisor:=false`.
+   `./robot.sh drive camera:=none imu:=false ultrasonic:=false`.
    `w` once (0.1 m/s): all four wheels turn forward; `a`: left wheels back,
    right wheels forward. In a second terminal
    `ros2 topic echo /amr/wheel_counts`: forward gives `+ - - +`
@@ -149,7 +182,7 @@ ultrasonic), `i2cdetect -y 1` shows `34` (motor board) and `68` (MPU6050).
 2. **IMU** add `imu:=true`, stand still until `gyro bias` is logged.
    `ros2 topic echo /amr/imu --field angular_velocity.z`: positive when
    turning left (else flip `axis_signs`). Then SIM2REAL.md 3.8.
-3. **Camera** add `camera:=libcamera supervisor:=true`.
+3. **Camera** add `camera:=libcamera` (and `supervisor:=true` to see the picture).
    `ros2 topic hz /amr/camera` (15 Hz or more), the picture on the page,
    `ros2 topic echo /amr/lane_pose` on the track. Then SIM2REAL.md 3.5 to 3.7.
 4. **Ultrasonic** add `ultrasonic:=true`.

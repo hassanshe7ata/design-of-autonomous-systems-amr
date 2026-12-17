@@ -8,6 +8,8 @@ Subscribes:
     /amr/lane_error   std_msgs/Float32   vision cross-track proxy (-1..1)
                       (topic name = parameter 'error_topic')
     /amr/stop         std_msgs/Bool      true = hold still (Mission 2)
+    /amr/go           std_msgs/Bool      with wait_for_go: drive only while
+                                         true (robot.sh mission console)
                                            e > 0 -> lane RIGHT of image centre
 
 Publishes:
@@ -43,6 +45,7 @@ from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
 from std_msgs.msg import Bool, Float32
 
 # --- geometry (must match amr_robot.urdf camera) ---------------------
@@ -96,6 +99,8 @@ class PurePursuitController(Node):
         self.finished = False
         self.moved_at = None            # sim time when the robot started moving
         self.stop = False
+        # real robot: hold still until the operator says go (robot.sh)
+        self.go = not self.declare_parameter('wait_for_go', False).value
         self.error = 0.0
         self.last_error_time = None
         self.e_f = 0.0
@@ -104,6 +109,8 @@ class PurePursuitController(Node):
         self.create_subscription(
             Float32, error_topic, self.on_error, 10)
         self.create_subscription(Bool, '/amr/stop', self.on_stop, 10)
+        self.create_subscription(Bool, '/amr/go', self.on_go, QoSProfile(
+            depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(
             Odometry, '/amr/diff_drive_base_controller/odom', self.on_odom, 10)
         self.cmd_pub = self.create_publisher(
@@ -136,13 +143,18 @@ class PurePursuitController(Node):
     def on_stop(self, msg: Bool) -> None:
         self.stop = msg.data
 
+    def on_go(self, msg: Bool) -> None:
+        if msg.data != self.go:
+            self.get_logger().info('go' if msg.data else 'hold')
+        self.go = msg.data
+
     def on_timer(self) -> None:
         now = time.monotonic()
         cmd = TwistStamped()
         cmd.header.stamp = self.get_clock().now().to_msg()
         cmd.header.frame_id = 'odom'
 
-        if (self.stop or now - self.start_time < WARMUP_TIME
+        if (self.stop or not self.go or now - self.start_time < WARMUP_TIME
                 or self.travel >= self.finish):
             self.cmd_pub.publish(cmd)
             return
