@@ -20,15 +20,11 @@ md02_driver:
     # Wheels in the order FL FR BL BR.  wheel_channels: board channel (M1..M4)
     # of each wheel.  motor_signs: sign that turns that wheel forward;
     # encoder_signs: sign that makes its count grow forward.
-    # Measured 2026-12-18: board (-,-,+,+) drives forward, M1/M3 and M2/M4
-    # are the diagonals.  Which channels are on the left is still a guess:
-    #   try A: [1, 2, 4, 3] signs [-1, -1, 1, 1]
-    #   key a turns RIGHT       -> B: [3, 4, 2, 1] signs [1, 1, -1, -1]
-    #   key a barely turns      -> C: [1, 4, 2, 3] signs [-1, 1, -1, 1]
-    #   then a turns RIGHT      -> D: [3, 2, 4, 1] signs [1, -1, 1, -1]
-    wheel_channels: [1, 2, 4, 3]
-    motor_signs: [-1, -1, 1, 1]
-    encoder_signs: [-1, -1, 1, 1]
+    # Measured 2026-12-18 (wheels off the ground): M1..M4 = FL FR BL BR,
+    # negative value = forward on every wheel.
+    wheel_channels: [1, 2, 3, 4]
+    motor_signs: [-1, -1, -1, -1]
+    encoder_signs: [-1, -1, -1, -1]
     rate: 50.0                # Hz, command + odometry
 
 mpu6050_driver:
