@@ -6,9 +6,13 @@ each assumption, and where to put the measured value.
 
 Paths are relative to `src/amr_robot/`. Run `./build.sh` after editing.
 
-## 1. What has to be built (does not exist yet)
+## 1. What the real robot provides
 
 The lane detector and pure pursuit run unchanged if these topics exist.
+Drivers written (not yet run on the robot): `md02_driver.py` (motors and
+encoders), `mpu6050_driver.py`, `hcsr04_driver.py`, camera through
+`camera_ros`; started by `launch/robot.launch.py` / `./robot.sh`, with
+parameters in `config/robot_hw.yaml` (docs/COMMANDS.md, "Real robot").
 
 | Topic | Type | Direction | Needed |
 |---|---|---|---|
@@ -91,9 +95,9 @@ gyro bias.
 | Motor deadband, differences between motors | none | not modelled | 3.4 | motor driver |
 | Floor grip, roller slip, vibration | smooth sphere, no sideways slip loss | not modelled | 3.2 | multiplier |
 | Total mass | about 3.7 kg | CAD | weigh it | URDF inertials |
-| Camera position | 0.12 m ahead of centre, 0.30 m high (printed holder) | design choice | 3.5 | `CAM_X`, `CAM_Z` in `scripts/lane_detector.py`; URDF |
-| Camera tilt | 0.45 rad down | design choice | 3.5 | `CAM_PITCH` |
-| Horizontal field of view | 0.934 rad (53.5 deg, Pi Camera v1.3), no distortion | datasheet, ideal pinhole | 3.5 | `CAM_HFOV` (detector) **and** `HORIZONTAL_FOV` (controller) |
+| Camera position | 0.12 m ahead of centre, 0.30 m high (printed holder) | design choice | 3.5 | `camera_x`, `camera_z` in `config/camera.yaml`; URDF |
+| Camera tilt | 0.45 rad down | design choice | 3.5 | `camera_pitch` in `config/camera.yaml`; URDF |
+| Horizontal field of view | 0.934 rad (53.5 deg, Pi Camera v1.3), no distortion | datasheet, ideal pinhole | 3.5 | `camera_hfov` in `config/camera.yaml`; URDF |
 | Image delay | nearly zero; 0.1 s tested | camera wired to the Pi | 3.6 | tuning |
 | Tape | 5 cm wide, 45 cm centre to centre, black | course track, as modelled | measure | `TAPE_SPACING` |
 | Floor and light | uniform dark red, even light | simulation world | 3.7 | `BRIGHTNESS_THRESHOLD` |
@@ -147,20 +151,20 @@ size, no distortion), so each must be checked on the real camera.
 2. **Height and forward offset.** Measure the lens centre above the floor and
    ahead of the robot centre with a ruler (1 cm is enough).
 3. **Tilt (matters most).** Put a tape mark or marker 1.0 m ahead of the robot
-   centre on the floor. Adjust `CAM_PITCH` until the detector sees it at 1.0 m.
+   centre on the floor. Adjust `camera_pitch` until the detector sees it at 1.0 m.
    The simulation still passed with a tilt error of 0.03 rad, but the margin
    gets smaller; larger errors were not tested.
 4. **Field of view.** Put two marks a known width apart at a known distance and
    compute the angle, or take it from the checkerboard in the next step.
-   Set `CAM_HFOV` in `scripts/camera_params.py` (the detector, the filter and
+   Set `camera_hfov` in `config/camera.yaml` (the detector, the filter and
    the controller read it from there).
 5. **Lens distortion.** Calibrate with a printed checkerboard
    (`camera_calibration`). Do it if the tapes look bent in `/amr/camera_debug`,
    especially near the image edges. If yes, feed **undistorted** images to the
    detector. The tapes at the edges matter in the start-up case, when the
    robot is 40-50 cm off centre.
-6. **Write the values** into section 7, into `camera_params.py` and the detector
-   constants, and into the URDF camera so the simulation matches (section 6).
+6. **Write the values** into section 7, into `config/camera.yaml`, and into the
+   URDF camera (`camera_joint`, `horizontal_fov`) so the simulation matches (section 6).
 
 - Verify with the robot standing still on the track:
 

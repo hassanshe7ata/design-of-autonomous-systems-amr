@@ -1,0 +1,154 @@
+"""Real robot launch (Raspberry Pi).  No simulation: no Gazebo, no bridge.
+
+    ros2 launch amr_robot robot.launch.py mode:=drive      # keyboard (robot.sh drive)
+    ros2 launch amr_robot robot.launch.py mode:=mission1   # lane following
+    ros2 launch amr_robot robot.launch.py mode:=mission2   # obstacle avoidance
+
+Device switches, to test one thing at a time:
+    motors:=true|false        md02_driver.py (cmd_vel -> wheels, encoders -> odom)
+    imu:=true|false           mpu6050_driver.py (/amr/imu)
+    camera:=libcamera|v4l2|none   camera_ros or v4l2_camera -> /amr/camera
+    ultrasonic:=true|false    hcsr04_driver.py (/amr/range)
+
+Lane detector runs when there is a camera, the Kalman filter when there are
+a camera and the IMU (estimator:=false turns it off).  drive starts no
+controller; the keyboard runs in robot.sh.  The same nodes and topics as
+mission1/mission2.launch.py, with use_sim_time false and the parameters of
+config/robot_hw.yaml.
+"""
+
+from ament_index_python.packages import (
+    PackageNotFoundError, get_package_share_directory)
+from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, OpaqueFunction
+from launch.substitutions import LaunchConfiguration
+from launch_ros.actions import Node
+
+import os
+
+MODES = ('drive', 'mission1', 'mission2')
+REAL_TIME = {'use_sim_time': False}
+
+
+def have(package):
+    try:
+        get_package_share_directory(package)
+        return True
+    except PackageNotFoundError:
+        return False
+
+
+def setup(context):
+    arg = lambda name: LaunchConfiguration(name).perform(context)  # noqa: E731
+    flag = lambda name: arg(name).lower() == 'true'                # noqa: E731
+    mode = arg('mode')
+    if mode not in MODES:
+        raise RuntimeError(f'mode:={mode}: use one of {", ".join(MODES)}')
+
+    share = get_package_share_directory('amr_robot')
+    config = os.path.join(share, 'config')
+    hardware = os.path.join(config, 'robot_hw.yaml')
+    camera_yaml = os.path.join(config, 'camera.yaml')
+    tuning = os.path.join(config, f'tuning_{arg("tuning")}.yaml')
+
+    def node(executable, *parameters, **kwargs):
+        return Node(package='amr_robot', executable=executable, output='screen',
+                    parameters=[REAL_TIME, *parameters], **kwargs)
+
+    actions = [LogInfo(msg=f'real robot, mode {mode}')]
+    skipped = []
+
+    # --- drivers ---------------------------------------------------------
+    if flag('motors'):
+        actions.append(node('md02_driver.py', hardware))
+    if flag('imu'):
+        actions.append(node('mpu6050_driver.py', hardware))
+    if flag('ultrasonic'):
+        actions.append(node('hcsr04_driver.py', hardware))
+
+    camera = arg('camera')
+    width, height = 640, 480                # lane detector and controller assume 640 px
+    if camera == 'libcamera' and have('camera_ros'):
+        # Pi Camera v1.3 through libcamera; RGB888 is published as bgr8
+        actions.append(Node(
+            package='camera_ros', executable='camera_node', name='pi_camera',
+            namespace='amr', output='screen',
+            parameters=[REAL_TIME, {'width': width, 'height': height,
+                                    'format': 'RGB888'}],
+            remappings=[('~/image_raw', '/amr/camera')]))
+    elif camera == 'v4l2' and have('v4l2_camera'):
+        actions.append(Node(
+            package='v4l2_camera', executable='v4l2_camera_node', name='pi_camera',
+            namespace='amr', output='screen',
+            parameters=[REAL_TIME, {'image_size': [width, height],
+                                    'output_encoding': 'rgb8'}],
+            remappings=[('image_raw', '/amr/camera')]))
+    elif camera != 'none':
+        skipped.append(f'camera:={camera} (package not installed or unknown value)')
+        camera = 'none'
+
+    # --- perception --------------------------------------------------------
+    has_camera = camera != 'none'
+    use_filter = has_camera and flag('imu') and flag('estimator')
+    if has_camera:
+        actions.append(node('lane_detector.py', tuning, camera_yaml,
+                            {'two_lane': mode == 'mission2'}))
+    if use_filter:
+        actions.append(node('state_estimator.py', tuning, camera_yaml))
+    if flag('ultrasonic'):
+        actions.append(node('obstacle_detector.py'))
+
+    # --- control -------------------------------------------------------------
+    if mode == 'mission2':
+        actions.append(node('lane_manager.py', {
+            'trigger_distance': float(arg('trigger_distance')),
+            'change_length': float(arg('change_length'))}))
+    if mode in ('mission1', 'mission2'):
+        if not has_camera:
+            skipped.append('pure pursuit (needs the camera)')
+        else:
+            error_topic = '/amr/lane_error_filtered' if use_filter else '/amr/lane_error'
+            actions.append(node('pure_pursuit_controller.py', tuning, camera_yaml,
+                                hardware, {'error_topic': error_topic,
+                                           'forward_speed': float(arg('forward_speed'))}))
+
+    # --- supervisor (localhost only: open it through an SSH tunnel) --------
+    if flag('supervisor'):
+        actions.append(node('supervisor.py'))
+        if have('rosbridge_server'):
+            actions.append(Node(
+                package='rosbridge_server', executable='rosbridge_websocket',
+                output='screen',
+                parameters=[REAL_TIME, {'port': 9090, 'address': '127.0.0.1'}]))
+        else:
+            skipped.append('rosbridge (rosbridge_server not installed)')
+        actions.append(ExecuteProcess(cmd=[
+            'python3', '-m', 'http.server', '8000', '--bind', '127.0.0.1',
+            '--directory', os.path.join(share, 'ui')]))
+
+    actions += [LogInfo(msg=f'not started: {s}') for s in skipped]
+    return actions
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('mode', default_value='drive',
+                              description='drive | mission1 | mission2'),
+        DeclareLaunchArgument('motors', default_value='true'),
+        DeclareLaunchArgument('imu', default_value='true'),
+        DeclareLaunchArgument('camera', default_value='libcamera',
+                              description='libcamera | v4l2 | none'),
+        DeclareLaunchArgument('ultrasonic', default_value='true'),
+        DeclareLaunchArgument('estimator', default_value='true',
+                              description='Kalman filter (needs camera and IMU)'),
+        DeclareLaunchArgument('supervisor', default_value='true',
+                              description='Supervisor + rosbridge 9090 + page 8000 (localhost)'),
+        DeclareLaunchArgument('tuning', default_value='robust',
+                              description='config/tuning_<name>.yaml'),
+        DeclareLaunchArgument('forward_speed', default_value='0.3',
+                              description='Cruise speed [m/s] (sim tuning: 0.8); '
+                                          'raise step by step, SIM2REAL.md section 4'),
+        DeclareLaunchArgument('trigger_distance', default_value='1.3'),
+        DeclareLaunchArgument('change_length', default_value='0.7'),
+        OpaqueFunction(function=setup),
+    ])

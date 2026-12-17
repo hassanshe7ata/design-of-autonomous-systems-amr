@@ -25,6 +25,7 @@ from geometry_msgs.msg import Vector3Stamped
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import CompressedImage, Image
 from std_msgs.msg import Float32, String
 
@@ -53,7 +54,8 @@ class Supervisor(Node):
         self.create_subscription(Vector3Stamped, '/amr/state', self.on_state, 10)
         self.create_subscription(
             Odometry, '/amr/diff_drive_base_controller/odom', self.on_odom, 10)
-        self.create_subscription(Image, '/amr/camera', self.on_image, 1)
+        self.create_subscription(Image, '/amr/camera', self.on_image, QoSProfile(
+            depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
         self.data_pub = self.create_publisher(String, '/amr/supervisor/data', 10)
         self.camera_pub = self.create_publisher(
             CompressedImage, '/amr/supervisor/camera', 1)

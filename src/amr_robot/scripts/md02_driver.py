@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Hiwonder MD02 four-channel encoder motor board over I2C (real robot).
+
+Replaces the simulation's diff_drive_controller: the same topics, so the
+keyboard, pure pursuit, the filter and the lane manager run unchanged.
+
+    /amr/diff_drive_base_controller/cmd_vel  geometry_msgs/TwistStamped (in)
+    /amr/diff_drive_base_controller/odom     nav_msgs/Odometry, from encoders
+    /amr/wheel_counts   std_msgs/Int32MultiArray, raw encoder totals FL FR BL BR
+                        (board order and signs, for wiring checks)
+
+Registers (from the old ESP32 firmware, docs/SIM2REAL.md section 1):
+    0x14 motor type (3), 0x15 encoder polarity (0),
+    0x33 closed-loop speed, 4 x int8, encoder pulses per 10 ms,
+    0x3C encoder totals, 4 x int32 little endian (write zeros to reset).
+Motor order M1..M4 = front left, front right, back left, back right.
+
+Safety: the motors stop when no command arrives for cmd_timeout, on
+shutdown, and with `md02_driver.py --stop` (used by robot.sh).  The board
+keeps the last speed if this process is killed hard (kill -9, power loss
+of the Pi): keep a hand near the power switch.
+
+Parameters: config/robot_hw.yaml.
+"""
+
+import math
+import struct
+import sys
+import time
+
+from geometry_msgs.msg import TwistStamped
+from nav_msgs.msg import Odometry
+import rclpy
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
+from std_msgs.msg import Int32MultiArray
+
+from i2c_device import I2CDevice
+
+REG_MOTOR_TYPE = 0x14
+REG_POLARITY = 0x15
+REG_SPEED = 0x33
+REG_ENCODERS = 0x3C
+
+
+def stop_motors(board: I2CDevice) -> None:
+    for _ in range(3):
+        board.write(REG_SPEED, struct.pack('<4b', 0, 0, 0, 0))
+        time.sleep(0.01)
+
+
+class MD02Driver(Node):
+    def __init__(self):
+        super().__init__('md02_driver')
+        p = self.declare_parameter
+        bus = p('i2c_bus', 1).value
+        address = p('address', 0x34).value
+        motor_type = p('motor_type', 3).value
+        polarity = p('encoder_polarity', 0).value
+        self.radius = p('wheel_radius', 0.046).value          # m
+        self.track = p('effective_track', 0.5025).value       # m, turning
+        self.ticks = p('ticks_per_rev', 1980.0).value         # per wheel turn
+        self.max_wheel = p('max_wheel_speed', 16.5).value     # rad/s
+        self.accel = p('max_acceleration', 1.0).value         # m/s^2
+        self.alpha = p('max_angular_acceleration', 10.0).value  # rad/s^2
+        self.timeout = p('cmd_timeout', 0.5).value            # s
+        self.motor_signs = list(p('motor_signs', [1, -1, -1, 1]).value)
+        self.encoder_signs = list(p('encoder_signs', [1, -1, -1, 1]).value)
+        rate = p('rate', 50.0).value
+
+        self.board = I2CDevice(bus, address)
+        self.board.write(REG_MOTOR_TYPE, bytes([motor_type]))
+        time.sleep(0.01)
+        self.board.write(REG_POLARITY, bytes([polarity]))
+        time.sleep(0.01)
+        self.board.write(REG_ENCODERS, bytes(16))
+        stop_motors(self.board)
+
+        # register value per rad/s: pulses per 10 ms
+        self.per_rad_s = self.ticks / (2.0 * math.pi * 100.0)
+        self.m_per_tick = 2.0 * math.pi * self.radius / self.ticks
+
+        self.target = (0.0, 0.0)            # commanded v, w
+        self.cmd_time = None
+        self.v = self.w = 0.0               # ramped command
+        self.last_counts = None
+        self.last_time = time.monotonic()
+        self.x = self.y = self.yaw = 0.0
+        self.errors = 0
+
+        # BEST_EFFORT accepts both the keyboard (best effort) and pure
+        # pursuit (reliable).
+        qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
+        self.create_subscription(
+            TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', self.on_cmd, qos)
+        self.odom_pub = self.create_publisher(
+            Odometry, '/amr/diff_drive_base_controller/odom', 10)
+        self.counts_pub = self.create_publisher(Int32MultiArray, '/amr/wheel_counts', 10)
+        self.create_timer(1.0 / rate, self.on_timer)
+        self.get_logger().info(
+            f'MD02 on i2c-{bus} 0x{address:02x}: {self.ticks:.0f} ticks/rev, '
+            f'r={self.radius} m, track={self.track} m, max {self.max_wheel} rad/s')
+
+    def on_cmd(self, msg: TwistStamped) -> None:
+        self.target = (msg.twist.linear.x, msg.twist.angular.z)
+        self.cmd_time = time.monotonic()
+
+    def on_timer(self) -> None:
+        now = time.monotonic()
+        dt = max(1e-3, now - self.last_time)
+        self.last_time = now
+
+        v_goal, w_goal = self.target
+        if self.cmd_time is None or now - self.cmd_time > self.timeout:
+            v_goal = w_goal = 0.0
+        self.v += max(-self.accel * dt, min(self.accel * dt, v_goal - self.v))
+        self.w += max(-self.alpha * dt, min(self.alpha * dt, w_goal - self.w))
+
+        half = self.track / 2.0
+        left = (self.v - self.w * half) / self.radius      # rad/s
+        right = (self.v + self.w * half) / self.radius
+        peak = max(abs(left), abs(right))
+        if peak > self.max_wheel:                          # keep the curvature
+            left *= self.max_wheel / peak
+            right *= self.max_wheel / peak
+        wheels = (left, right, left, right)                # FL FR BL BR
+        values = [max(-127, min(127, round(s * sign * self.per_rad_s)))
+                  for s, sign in zip(wheels, self.motor_signs)]
+        try:
+            self.board.write(REG_SPEED, struct.pack('<4b', *values))
+            counts = struct.unpack('<4i', self.board.read(REG_ENCODERS, 16))
+        except OSError as e:
+            self.errors += 1
+            self.get_logger().error(f'I2C: {e} ({self.errors} errors)',
+                                    throttle_duration_sec=1.0)
+            return
+        self.publish_odom(counts, dt)
+
+    def publish_odom(self, counts, dt) -> None:
+        self.counts_pub.publish(Int32MultiArray(data=list(counts)))
+        if self.last_counts is None:
+            self.last_counts = counts
+            return
+        moved = [(c - c0) * sign * self.m_per_tick
+                 for c, c0, sign in zip(counts, self.last_counts, self.encoder_signs)]
+        self.last_counts = counts
+        left = (moved[0] + moved[2]) / 2.0
+        right = (moved[1] + moved[3]) / 2.0
+        distance = (left + right) / 2.0
+        turn = (right - left) / self.track
+        heading = self.yaw + turn / 2.0
+        self.x += distance * math.cos(heading)
+        self.y += distance * math.sin(heading)
+        self.yaw = math.atan2(math.sin(self.yaw + turn), math.cos(self.yaw + turn))
+
+        odom = Odometry()
+        odom.header.stamp = self.get_clock().now().to_msg()
+        odom.header.frame_id = 'odom'
+        odom.child_frame_id = 'chassis'
+        odom.pose.pose.position.x = self.x
+        odom.pose.pose.position.y = self.y
+        odom.pose.pose.orientation.z = math.sin(self.yaw / 2.0)
+        odom.pose.pose.orientation.w = math.cos(self.yaw / 2.0)
+        odom.twist.twist.linear.x = distance / dt
+        odom.twist.twist.angular.z = turn / dt
+        self.odom_pub.publish(odom)
+
+    def stop(self) -> None:
+        try:
+            stop_motors(self.board)
+        except OSError as e:
+            print(f'md02_driver: could not stop the motors: {e}', file=sys.stderr)
+
+
+def main():
+    if '--stop' in sys.argv:                # robot.sh: motors to zero, no ROS
+        board = I2CDevice(1, 0x34)
+        stop_motors(board)
+        board.close()
+        print('md02_driver: motors stopped')
+        return
+    rclpy.init()
+    node = MD02Driver()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+    finally:
+        node.stop()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

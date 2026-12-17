@@ -47,15 +47,12 @@ from geometry_msgs.msg import Vector3Stamped
 import numpy as np
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
-from camera_params import CAM_HFOV
-
-# --- camera model (must match urdf/amr_robot.urdf) ------------------------
-CAM_X = 0.12            # m, camera ahead of the chassis origin
-CAM_Z = 0.30            # m, camera height above the floor (short mast)
-CAM_PITCH = 0.45        # rad, tilted down
+# Camera pose and field of view: parameters from config/camera.yaml
+# (camera_hfov, camera_x, camera_z, camera_pitch).
 
 # --- lane model -----------------------------------------------------------
 TAPE_SPACING = 0.45     # m between tape centers (40 cm lane + 5 cm tape)
@@ -79,6 +76,11 @@ class LaneDetector(Node):
         super().__init__('lane_detector')
         # shared with pure pursuit through config/tuning_*.yaml
         self.lookahead = self.declare_parameter('lookahead', LOOKAHEAD).value
+        # camera pose and lens: config/camera.yaml (defaults = same values)
+        self.cam_hfov = self.declare_parameter('camera_hfov', 0.934).value
+        self.cam_x = self.declare_parameter('camera_x', 0.12).value
+        self.cam_z = self.declare_parameter('camera_z', 0.30).value
+        self.cam_pitch = self.declare_parameter('camera_pitch', 0.45).value
         self.two_lane = self.declare_parameter('two_lane', False).value
         self.shift = 0.0             # two-lane: target offset from right lane
         self.road = 0.0              # two-lane: right lane center Y, tracked
@@ -92,7 +94,10 @@ class LaneDetector(Node):
         self.prev_center = None      # last lane center Y at lookahead
         self.last_error = 0.0
         self.invalid_count = INVALID_HOLD_FRAMES + 1
-        self.create_subscription(Image, '/amr/camera', self.on_image, 10)
+        # newest frame only (no backlog = no added delay); best effort
+        # accepts reliable and best-effort camera drivers
+        self.create_subscription(Image, '/amr/camera', self.on_image, QoSProfile(
+            depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
         self.error_pub = self.create_publisher(Float32, '/amr/lane_error', 10)
         self.pose_pub = self.create_publisher(
             Vector3Stamped, '/amr/lane_pose', 10)
@@ -101,15 +106,15 @@ class LaneDetector(Node):
 
     def build_ground_map(self, width, height):
         """Floor point (X, Y) seen by every pixel of the searched rows."""
-        self.focal = (width / 2.0) / math.tan(CAM_HFOV / 2.0)
+        self.focal = (width / 2.0) / math.tan(self.cam_hfov / 2.0)
         u, v = np.meshgrid(np.arange(width) + 0.5, np.arange(height) + 0.5)
         dy = -(u - width / 2.0) / self.focal
         dz = -(v - height / 2.0) / self.focal
-        c, s = math.cos(CAM_PITCH), math.sin(CAM_PITCH)
+        c, s = math.cos(self.cam_pitch), math.sin(self.cam_pitch)
         rx, rz = c + s * dz, -s + c * dz     # pitch the ray down
         with np.errstate(divide='ignore', invalid='ignore'):
-            t = np.where(rz < -1e-6, CAM_Z / -rz, np.nan)
-        gx, gy = CAM_X + t * rx, t * dy
+            t = np.where(rz < -1e-6, self.cam_z / -rz, np.nan)
+        gx, gy = self.cam_x + t * rx, t * dy
         col = gx[:, width // 2]
         rows = np.flatnonzero((col >= MIN_X) & (col <= MAX_X))
         self.top = int(rows[0])
@@ -130,7 +135,7 @@ class LaneDetector(Node):
             x = self.gx[urows, center]
             y = self.gy[urows, center]
             # floor width of the dark run in each row
-            width = n * (x - CAM_X) / self.focal
+            width = n * (x - self.cam_x) / self.focal
             # drop partial rows (cut by the image border, or the slanted
             # tip where the tape ends): their center is biased
             first = np.full(urows.size, mask.shape[1])

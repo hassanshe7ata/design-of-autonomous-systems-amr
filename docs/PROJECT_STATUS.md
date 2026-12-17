@@ -8,11 +8,11 @@
 | Mission 1, lane following | works in sim |
 | Mission 2, obstacle avoidance | works in sim |
 | Kalman filter (camera + gyro + encoders) | done, on by default |
-| Hardware | not started, see `SIM2REAL.md` |
+| Hardware | drivers and `robot.launch.py` written, not yet run on the Pi; see `SIM2REAL.md`, `COMMANDS.md` |
 | README | first version; report, video, responsibility sheet not started |
 
 Decided: the Pi talks to the motor driver and MPU6050 directly over I2C.
-Next: write the hardware drivers and launch files, take the measurements in `SIM2REAL.md`, then report and
+Next: run the first tests on the Pi (COMMANDS.md, drive mode), take the measurements in `SIM2REAL.md`, then report and
 video. Clean the password out of git history before publishing the repo.
 
 ## Task 2 (obstacle avoidance): working in simulation
@@ -21,7 +21,7 @@ Own launch file `mission2.launch.py`. `obstacle_detector` filters the front
 ultrasonic, `lane_manager` ramps a lane shift over 0.7 m when an obstacle is
 closer than 1.3 m, `lane_detector` tracks the three tapes and aims at the
 shifted lane. No obstacle positions are built into the robot's nodes.
-Result (finish = odometry x 10.03 m, the pure pursuit node stops there; it drives the last stretch blind once the tapes end): about 15.6 s, about 19 cm closest approach, no outer tape touch.
+Result (finish = odometry x 10.44 m, rear wheels 3 cm past the lane end; the pure pursuit node stops there; it drives the last stretch blind once the tapes end): about 15.6 s, about 19 cm closest approach, no outer tape touch.
 The middle tape is crossed at each lane change. Tables in `TUNING.md`.
 
 Limits: one forward sensor cannot check that the other lane is free; the

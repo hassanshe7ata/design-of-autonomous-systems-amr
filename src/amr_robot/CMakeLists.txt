@@ -8,7 +8,7 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
-# Python nodes (lane detection, PID / pure pursuit, manual drive test)
+# Python nodes (simulation and real robot)
 install(
   PROGRAMS
     scripts/lane_detector.py
@@ -19,10 +19,14 @@ install(
     scripts/obstacle_detector.py
     scripts/lane_manager.py
     scripts/supervisor.py
-    scripts/drive_test.py
+    scripts/keyboard_drive.py
     scripts/evaluate_run.py
+    scripts/md02_driver.py
+    scripts/mpu6050_driver.py
+    scripts/hcsr04_driver.py
   DESTINATION lib/${PROJECT_NAME}
 )
-install(FILES scripts/camera_params.py DESTINATION lib/${PROJECT_NAME})
+# imported by md02_driver.py and mpu6050_driver.py
+install(FILES scripts/i2c_device.py DESTINATION lib/${PROJECT_NAME})
 
 ament_package()

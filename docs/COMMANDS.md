@@ -19,8 +19,10 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 | `tuning` | `robust` | file `config/tuning_<name>.yaml` (see TUNING.md) |
 | `estimator` | `true` | Kalman filter; `false` = camera only |
 | `gui` | `false` | open the Gazebo window |
+| `follow` | `true` | with `gui:=true`, the window's camera follows the robot |
+| `follow_offset` | `"-0.45 0 0.3"` | follow camera position from the robot, `"x y z"` in m (x < 0 = behind, z = up), e.g. `"-0.3 0 0.2"` closer, `"-0.8 0 0.5"` further, `"0 0 1.5"` from above |
 | `enable_pid` | `true` | `false` = no controller (manual drive tests) |
-| `start_x` / `start_y` / `start_yaw` | `-4.8` / `0` / `0` | spawn pose (lane runs x = -5 .. +5) |
+| `start_x` / `start_y` / `start_yaw` | `-5.22` / `0` / `0` | spawn pose: front wheels 3 cm behind the start line (lane runs x = -5 .. +5); the robot stops when its rear wheels are 3 cm past the end (10.44 m of odometry) |
 
 Recovery from a 40 cm lateral shift:
 
@@ -76,12 +78,84 @@ ros2 run amr_robot evaluate_run.py --ros-args -p duration:=30.0
 ./camera.sh         # annotated lane-detector image
 ```
 
-## Manual drive test
+## Manual keyboard driving
 
 ```bash
-ros2 launch amr_robot mission1.launch.py enable_pid:=false
-ros2 run amr_robot drive_test.py --ros-args -p duration:=6.0 -p speed:=0.1
+./drive.sh        # Mission 1 world
+./drive.sh 2      # Mission 2 world (two lanes, boxes)
+./drive.sh 2 start_y:=0.45 follow_offset:="0 0 1.5"   # extra launch arguments
 ```
+
+Opens the world in the Gazebo window without the lane controller and reads
+the keyboard in the same terminal: `w`/`x` faster forward/backward
+(0.1 m/s steps), `a`/`d` turn left/right (0.3 rad/s steps), `s` or space
+stop, `q` quit (also closes the simulation). The launch output goes to
+`log/drive_launch.log`. The supervisor page (http://localhost:8000) works
+as usual.
+
+## Real robot (Raspberry Pi)
+
+The Pi runs no simulation: `launch/robot.launch.py` starts the hardware
+drivers and the same perception and control nodes, with
+`config/robot_hw.yaml` (driver parameters) and `use_sim_time` false.
+
+```bash
+git pull && ./build.sh && source env.sh
+./robot.sh drive [args]      # keyboard driving (same keys as drive.sh)
+./robot.sh mission1 [args]   # lane following
+./robot.sh mission2 [args]   # obstacle avoidance
+./robot.sh stop              # all motors to zero
+```
+
+The motors are set to zero whenever `robot.sh` ends. In drive mode the
+launch output goes to `log/robot_launch.log`, and the keyboard speed limit
+is `MAX_SPEED` (default 0.3 m/s): `MAX_SPEED=0.5 ./robot.sh drive`.
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `motors` | `true` | `md02_driver.py`: cmd_vel -> MD02 board, encoders -> odom, `/amr/wheel_counts` |
+| `imu` | `true` | `mpu6050_driver.py` -> `/amr/imu` (stand still 2 s at start: gyro bias) |
+| `camera` | `libcamera` | `libcamera` (camera_ros), `v4l2` (v4l2_camera) or `none` -> `/amr/camera` |
+| `ultrasonic` | `true` | `hcsr04_driver.py` -> `/amr/range` (needs python3-lgpio) |
+| `estimator` | `true` | Kalman filter (only with camera and IMU) |
+| `supervisor` | `true` | supervisor, rosbridge, page; localhost only |
+| `forward_speed` | `0.3` | mission cruise speed [m/s] (sim tuning 0.8; SIM2REAL.md section 4) |
+| `tuning`, `trigger_distance`, `change_length` | as in simulation | |
+
+A device that is switched off or whose package is missing is skipped; the
+launch prints `not started: ...`. On the Pi `env.sh` keeps ROS traffic on the
+Pi itself (`ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`), so other robots on the
+network cannot drive this one. Use a second SSH terminal (with
+`source env.sh`) for `ros2 topic echo`. For the supervisor page, connect with
+a tunnel and open http://localhost:8000 on the laptop:
+
+```bash
+ssh -L 8000:localhost:8000 -L 9090:localhost:9090 <user>@<pi>
+```
+
+### First tests, one device at a time (drive mode)
+
+Before: I2C enabled, user in the `i2c` group (and `gpio` for the
+ultrasonic), `i2cdetect -y 1` shows `34` (motor board) and `68` (MPU6050).
+
+1. **Motors, wheels off the ground**
+   `./robot.sh drive camera:=none imu:=false ultrasonic:=false supervisor:=false`.
+   `w` once (0.1 m/s): all four wheels turn forward; `a`: left wheels back,
+   right wheels forward. In a second terminal
+   `ros2 topic echo /amr/wheel_counts`: forward gives `+ - - +`
+   (FL FR BL BR), and `/amr/diff_drive_base_controller/odom` x grows. Fix
+   wrong wheels with `motor_signs` / `encoder_signs` in `config/robot_hw.yaml`.
+   Then SIM2REAL.md 3.1 to 3.4 on the floor.
+2. **IMU** add `imu:=true`, stand still until `gyro bias` is logged.
+   `ros2 topic echo /amr/imu --field angular_velocity.z`: positive when
+   turning left (else flip `axis_signs`). Then SIM2REAL.md 3.8.
+3. **Camera** add `camera:=libcamera supervisor:=true`.
+   `ros2 topic hz /amr/camera` (15 Hz or more), the picture on the page,
+   `ros2 topic echo /amr/lane_pose` on the track. Then SIM2REAL.md 3.5 to 3.7.
+4. **Ultrasonic** add `ultrasonic:=true`.
+   `ros2 topic echo /amr/obstacle_distance` against a ruler (SIM2REAL.md 3.9).
+
+Only then `./robot.sh mission1` (SIM2REAL.md section 4).
 
 ## IMU noise (change while running)
 

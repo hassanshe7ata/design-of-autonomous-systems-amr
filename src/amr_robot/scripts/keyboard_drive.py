@@ -1,99 +1,113 @@
 #!/usr/bin/env python3
-"""Manual cmd_vel drive test helper (M1 kinematics).
+"""Drive the robot with the keyboard (manual tests).
 
-Publishes geometry_msgs/TwistStamped on the diff-drive cmd_vel topic
-with a LIVE sim-time stamp on every message.  Plain `ros2 topic pub`
-is not usable for this: a static stamp goes stale immediately and the
-controller drops the command ("Velocity command timed out. Braking."),
-and single-argument `type: yaml` forms are rejected by the CLI.
+Started by ./drive.sh (simulation, with use_sim_time:=true) and by
+./robot.sh drive (real robot), which launch the drivers or the world without
+the lane controller and run this node in the same terminal.
 
-Waits until /clock is non-zero (use_sim_time starts at 0) before
-timing the run, then always stops cleanly.
+Parameter max_speed [m/s] limits the forward/backward command.
 
-Usage (PID must be OFF so it does not fight for cmd_vel):
-    ros2 launch amr_robot mission1.launch.py enable_pid:=false
-    ros2 run amr_robot drive_test.py --ros-args -p use_sim_time:=true
+Keys (each press changes the command, it is held until changed):
+    w / x    faster forward / backward  (steps of 0.1 m/s)
+    a / d    turn more left / right     (steps of 0.3 rad/s)
+    s, space stop
+    q        quit (stops the robot)
 
-Optional parameters: duration (s), speed (m/s).
+Publishes geometry_msgs/TwistStamped on the diff-drive cmd_vel topic at
+20 Hz with a live stamp: in the simulation (use_sim_time:=true) a fixed
+stamp goes stale and the controller brakes ("Velocity command timed out").
 """
 
-import time
+import select
+import sys
+import termios
+import tty
 
 from geometry_msgs.msg import TwistStamped
 import rclpy
 from rclpy.node import Node
-from rclpy.parameter import Parameter
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 
-DEFAULT_DURATION = 6.0
-DEFAULT_SPEED = 0.1
+SPEED_STEP = 0.1        # m/s
+TURN_STEP = 0.3         # rad/s
+MAX_SPEED = 0.76        # m/s default, 16.5 rad/s wheel limit (pure_pursuit_controller.py)
+MAX_TURN = 2.0          # rad/s
+RATE = 20.0             # Hz
+
+HELP = ('w/x: faster fwd/back   a/d: turn left/right   '
+        's or space: stop   q: quit')
 
 
-class DriveTest(Node):
+class KeyboardDrive(Node):
     def __init__(self):
-        super().__init__(
-            'drive_test',
-            parameter_overrides=[
-                Parameter('use_sim_time', Parameter.Type.BOOL, True),
-            ],
-        )
-        self.declare_parameter('duration', DEFAULT_DURATION)
-        self.declare_parameter('speed', DEFAULT_SPEED)
-
+        super().__init__('keyboard_drive')
+        self.max_speed = self.declare_parameter('max_speed', MAX_SPEED).value
         # BEST_EFFORT matches the diff-drive controller subscription.
-        qos = QoSProfile(
-            depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
+        qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.pub = self.create_publisher(
             TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', qos)
+        self.speed = 0.0
+        self.turn = 0.0
 
-    def spin_until_clock(self, timeout_s: float = 10.0) -> bool:
-        """Pump the node until /clock publishes a non-zero stamp."""
-        deadline = time.time() + timeout_s
-        while time.time() < deadline:
-            if self.get_clock().now().nanoseconds != 0:
-                return True
-            rclpy.spin_once(self, timeout_sec=0.1)
-        return False
+    def key(self, k: str) -> bool:
+        """Apply one key; False = quit."""
+        if k == 'w':
+            self.speed += SPEED_STEP
+        elif k == 'x':
+            self.speed -= SPEED_STEP
+        elif k == 'a':
+            self.turn += TURN_STEP
+        elif k == 'd':
+            self.turn -= TURN_STEP
+        elif k in ('s', ' '):
+            self.speed = self.turn = 0.0
+        elif k in ('q', '\x03'):            # q or Ctrl+C
+            return False
+        else:
+            return True
+        self.speed = round(max(-self.max_speed, min(self.max_speed, self.speed)), 2)
+        self.turn = round(max(-MAX_TURN, min(MAX_TURN, self.turn)), 2)
+        print(f'\rspeed {self.speed:+.2f} m/s   turn {self.turn:+.2f} rad/s   ',
+              end='', flush=True)
+        return True
 
-    def now(self):
-        return self.get_clock().now()
-
-    def publish(self, speed: float) -> None:
+    def publish(self):
         msg = TwistStamped()
-        msg.header.stamp = self.now().to_msg()
+        msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = 'odom'
-        msg.twist.linear.x = float(speed)
+        msg.twist.linear.x = float(self.speed)
+        msg.twist.angular.z = float(self.turn)
         self.pub.publish(msg)
 
 
 def main():
-    rclpy.init()
-    node = DriveTest()
-    duration = float(node.get_parameter('duration').value)
-    speed = float(node.get_parameter('speed').value)
-
-    if not node.spin_until_clock():
-        node.get_logger().error(
-            '/clock never became non-zero — is Gazebo running?')
-        node.destroy_node()
-        rclpy.shutdown()
+    if not sys.stdin.isatty():
+        print('keyboard_drive.py needs a terminal (run it with ros2 run, not in a launch file)')
         return
-
-    t0 = node.now()
-    node.get_logger().info(f'driving {duration}s @ {speed} m/s')
+    rclpy.init()
+    node = KeyboardDrive()
+    settings = termios.tcgetattr(sys.stdin)
+    print(HELP + f'   (max {node.max_speed} m/s)')
     try:
-        while (node.now() - t0).nanoseconds < int(duration * 1e9):
-            node.publish(speed)
-            rclpy.spin_once(node, timeout_sec=0.05)
+        tty.setcbreak(sys.stdin.fileno())
+        running = True
+        while running and rclpy.ok():
+            ready, _, _ = select.select([sys.stdin], [], [], 1.0 / RATE)
+            if ready:
+                running = node.key(sys.stdin.read(1).lower())
+            rclpy.spin_once(node, timeout_sec=0.0)
+            node.publish()
+    except KeyboardInterrupt:
+        pass
     finally:
-        # Burst of zero commands so the stop sticks even if we are
-        # interrupted mid-run.
-        for _ in range(5):
-            node.publish(0.0)
+        termios.tcsetattr(sys.stdin, termios.TCSADRAIN, settings)
+        node.speed = node.turn = 0.0
+        for _ in range(5):                  # make the stop stick
+            node.publish()
             rclpy.spin_once(node, timeout_sec=0.05)
-        node.get_logger().info('done, stopped')
+        print('\nstopped')
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':
