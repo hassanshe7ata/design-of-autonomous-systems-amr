@@ -18,7 +18,10 @@ Motor order M1..M4 = front left, front right, back left, back right.
 Safety: the motors stop when no command arrives for cmd_timeout, on
 shutdown, and with `md02_driver.py --stop` (used by robot.sh).  The board
 keeps the last speed if this process is killed hard (kill -9, power loss
-of the Pi): keep a hand near the power switch.
+of the Pi) or the I2C bus hangs: keep a hand near the power switch.
+
+I2C errors do not end the node: after `reconnect_after` failed cycles in a
+row it sets the board up again (once a second) until the board answers.
 
 Parameters: config/robot_hw.yaml.
 """
@@ -56,8 +59,9 @@ class MD02Driver(Node):
         p = self.declare_parameter
         bus = p('i2c_bus', 1).value
         address = p('address', 0x34).value
-        motor_type = p('motor_type', 3).value
-        polarity = p('encoder_polarity', 0).value
+        self.motor_type = p('motor_type', 3).value
+        self.polarity = p('encoder_polarity', 0).value
+        self.reconnect_after = p('reconnect_after', 10).value   # failed cycles
         self.radius = p('wheel_radius', 0.046).value          # m
         self.track = p('effective_track', 0.5025).value       # m, turning
         self.ticks = p('ticks_per_rev', 1980.0).value         # per wheel turn
@@ -74,12 +78,9 @@ class MD02Driver(Node):
         rate = p('rate', 50.0).value
 
         self.board = I2CDevice(bus, address)
-        self.board.write(REG_MOTOR_TYPE, bytes([motor_type]))
-        time.sleep(0.01)
-        self.board.write(REG_POLARITY, bytes([polarity]))
-        time.sleep(0.01)
-        self.board.write(REG_ENCODERS, bytes(16))
-        stop_motors(self.board)
+        self.ready = False                  # board set up
+        self.last_setup = -1e9
+        self.failed = 0                     # failed cycles in a row
 
         # register value per rad/s: pulses per 10 ms
         self.per_rad_s = self.ticks / (2.0 * math.pi * 100.0)
@@ -105,6 +106,28 @@ class MD02Driver(Node):
         self.get_logger().info(
             f'MD02 on i2c-{bus} 0x{address:02x}: {self.ticks:.0f} ticks/rev, '
             f'r={self.radius} m, track={self.track} m, max {self.max_wheel} rad/s')
+        self.setup()
+
+    def setup(self) -> None:
+        """Motor type, polarity, encoders to zero, motors stopped."""
+        self.last_setup = time.monotonic()
+        try:
+            self.board.write(REG_MOTOR_TYPE, bytes([self.motor_type]))
+            time.sleep(0.01)
+            self.board.write(REG_POLARITY, bytes([self.polarity]))
+            time.sleep(0.01)
+            self.board.write(REG_ENCODERS, bytes(16))
+            stop_motors(self.board)
+        except OSError as e:
+            self.get_logger().error(f'I2C: board not answering ({e}); retrying',
+                                    throttle_duration_sec=5.0)
+            return
+        if self.errors:
+            self.get_logger().warn(f'board set up again after {self.errors} I2C errors')
+        self.ready = True
+        self.failed = 0
+        self.last_counts = None             # counts restart at zero
+        self.v = self.w = 0.0               # ramp up again from standstill
 
     def on_cmd(self, msg: TwistStamped) -> None:
         self.target = (msg.twist.linear.x, msg.twist.angular.z)
@@ -114,6 +137,10 @@ class MD02Driver(Node):
         now = time.monotonic()
         dt = max(1e-3, now - self.last_time)
         self.last_time = now
+        if not self.ready:
+            if now - self.last_setup > 1.0:
+                self.setup()
+            return
 
         v_goal, w_goal = self.target
         if self.cmd_time is None or now - self.cmd_time > self.timeout:
@@ -137,9 +164,13 @@ class MD02Driver(Node):
             counts = struct.unpack('<4i', self.board.read(REG_ENCODERS, 16))
         except OSError as e:
             self.errors += 1
+            self.failed += 1
             self.get_logger().error(f'I2C: {e} ({self.errors} errors)',
                                     throttle_duration_sec=1.0)
+            if self.failed >= self.reconnect_after:
+                self.ready = False
             return
+        self.failed = 0
         self.publish_odom(counts, dt)
 
     def publish_odom(self, counts, dt) -> None:
@@ -180,9 +211,14 @@ class MD02Driver(Node):
 
 def main():
     if '--stop' in sys.argv:                # robot.sh: motors to zero, no ROS
-        board = I2CDevice(1, 0x34)
-        stop_motors(board)
-        board.close()
+        try:
+            board = I2CDevice(1, 0x34)
+            stop_motors(board)
+            board.close()
+        except OSError as e:
+            print(f'md02_driver: motor board not answering ({e}): '
+                  'switch off the motor power if wheels are turning')
+            sys.exit(1)
         print('md02_driver: motors stopped')
         return
     rclpy.init()

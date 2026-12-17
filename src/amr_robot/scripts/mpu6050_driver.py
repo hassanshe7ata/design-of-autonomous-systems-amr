@@ -14,6 +14,7 @@ Parameters: config/robot_hw.yaml.
 
 import math
 import struct
+import time
 
 import rclpy
 from rclpy.executors import ExternalShutdownException
@@ -47,14 +48,9 @@ class MPU6050Driver(Node):
         self.calibration_samples = int(p('calibration_time', 2.0).value * rate)
 
         self.chip = I2CDevice(bus, address)
-        who = self.chip.read(REG_WHO_AM_I, 1)[0]
-        if who != 0x68:
-            self.get_logger().warn(f'WHO_AM_I = 0x{who:02x} (expected 0x68, a clone?)')
-        self.chip.write(REG_PWR_MGMT_1, bytes([0x01]))   # wake, gyro x clock
-        self.chip.write(REG_SMPLRT_DIV, bytes([0x09]))   # 1 kHz / 10 = 100 Hz
-        self.chip.write(REG_CONFIG, bytes([0x03]))       # low-pass 44 Hz
-        self.chip.write(REG_GYRO_CONFIG, bytes([0x00]))  # +-250 deg/s
-        self.chip.write(REG_ACCEL_CONFIG, bytes([0x00]))  # +-2 g
+        self.ready = False
+        self.last_setup = -1e9
+        self.failed = 0
 
         self.sum = [0.0, 0.0, 0.0]
         self.count = 0
@@ -64,15 +60,44 @@ class MPU6050Driver(Node):
         self.create_timer(1.0 / rate, self.on_timer)
         self.get_logger().info(
             f'MPU6050 on i2c-{bus} 0x{address:02x}: keep the robot still, calibrating')
+        self.setup()
+
+    def setup(self) -> None:
+        self.last_setup = time.monotonic()
+        try:
+            who = self.chip.read(REG_WHO_AM_I, 1)[0]
+            self.chip.write(REG_PWR_MGMT_1, bytes([0x01]))   # wake, gyro x clock
+            self.chip.write(REG_SMPLRT_DIV, bytes([0x09]))   # 1 kHz / 10 = 100 Hz
+            self.chip.write(REG_CONFIG, bytes([0x03]))       # low-pass 44 Hz
+            self.chip.write(REG_GYRO_CONFIG, bytes([0x00]))  # +-250 deg/s
+            self.chip.write(REG_ACCEL_CONFIG, bytes([0x00]))  # +-2 g
+        except OSError as e:
+            self.get_logger().error(f'I2C: MPU6050 not answering ({e}); retrying',
+                                    throttle_duration_sec=5.0)
+            return
+        if who != 0x68:
+            self.get_logger().warn(f'WHO_AM_I = 0x{who:02x} (expected 0x68, a clone?)')
+        if self.errors:
+            self.get_logger().warn(f'MPU6050 set up again after {self.errors} I2C errors')
+        self.ready = True
+        self.failed = 0
 
     def on_timer(self) -> None:
+        if not self.ready:
+            if time.monotonic() - self.last_setup > 1.0:
+                self.setup()
+            return
         try:
             raw = struct.unpack('>7h', self.chip.read(REG_DATA, 14))
         except OSError as e:
             self.errors += 1
+            self.failed += 1
             self.get_logger().error(f'I2C: {e} ({self.errors} errors)',
                                     throttle_duration_sec=1.0)
+            if self.failed >= 20:
+                self.ready = False
             return
+        self.failed = 0
         stamp = self.get_clock().now().to_msg()
         accel = [raw[i] * ACCEL_SCALE * s for i, s in zip((0, 1, 2), self.signs)]
         gyro = [raw[i] * GYRO_SCALE * s for i, s in zip((4, 5, 6), self.signs)]
