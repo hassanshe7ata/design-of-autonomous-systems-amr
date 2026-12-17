@@ -6,8 +6,8 @@ keyboard, pure pursuit, the filter and the lane manager run unchanged.
 
     /amr/diff_drive_base_controller/cmd_vel  geometry_msgs/TwistStamped (in)
     /amr/diff_drive_base_controller/odom     nav_msgs/Odometry, from encoders
-    /amr/wheel_counts   std_msgs/Int32MultiArray, raw encoder totals FL FR BL BR
-                        (board order and signs, for wiring checks)
+    /amr/wheel_counts   std_msgs/Int32MultiArray, raw encoder totals of board
+                        channels M1..M4 (board order and signs, for wiring checks)
 
 Registers (from the old ESP32 firmware, docs/SIM2REAL.md section 1):
     0x14 motor type (3), 0x15 encoder polarity (0),
@@ -65,6 +65,10 @@ class MD02Driver(Node):
         self.accel = p('max_acceleration', 1.0).value         # m/s^2
         self.alpha = p('max_angular_acceleration', 10.0).value  # rad/s^2
         self.timeout = p('cmd_timeout', 0.5).value            # s
+        # board channel (1..4) of each wheel, in the order FL FR BL BR
+        self.channels = [c - 1 for c in p('wheel_channels', [1, 2, 3, 4]).value]
+        if sorted(self.channels) != [0, 1, 2, 3]:
+            raise ValueError(f'wheel_channels must use 1..4 once each: {self.channels}')
         self.motor_signs = list(p('motor_signs', [1, -1, -1, 1]).value)
         self.encoder_signs = list(p('encoder_signs', [1, -1, -1, 1]).value)
         rate = p('rate', 50.0).value
@@ -125,8 +129,9 @@ class MD02Driver(Node):
             left *= self.max_wheel / peak
             right *= self.max_wheel / peak
         wheels = (left, right, left, right)                # FL FR BL BR
-        values = [max(-127, min(127, round(s * sign * self.per_rad_s)))
-                  for s, sign in zip(wheels, self.motor_signs)]
+        values = [0, 0, 0, 0]                              # board channels
+        for speed, sign, ch in zip(wheels, self.motor_signs, self.channels):
+            values[ch] = max(-127, min(127, round(speed * sign * self.per_rad_s)))
         try:
             self.board.write(REG_SPEED, struct.pack('<4b', *values))
             counts = struct.unpack('<4i', self.board.read(REG_ENCODERS, 16))
@@ -142,8 +147,8 @@ class MD02Driver(Node):
         if self.last_counts is None:
             self.last_counts = counts
             return
-        moved = [(c - c0) * sign * self.m_per_tick
-                 for c, c0, sign in zip(counts, self.last_counts, self.encoder_signs)]
+        moved = [(counts[ch] - self.last_counts[ch]) * sign * self.m_per_tick
+                 for ch, sign in zip(self.channels, self.encoder_signs)]   # FL FR BL BR
         self.last_counts = counts
         left = (moved[0] + moved[2]) / 2.0
         right = (moved[1] + moved[3]) / 2.0
