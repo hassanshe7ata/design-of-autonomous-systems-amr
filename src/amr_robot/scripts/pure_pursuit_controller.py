@@ -45,11 +45,8 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Bool, Float32
 
-from camera_params import CAM_HFOV
-
 # --- geometry (must match amr_robot.urdf camera) ---------------------
 IMAGE_WIDTH = 640.0
-FOCAL_PX = (IMAGE_WIDTH / 2.0) / math.tan(CAM_HFOV / 2.0)  # ~635
 CX = IMAGE_WIDTH / 2.0
 
 # --- pure-pursuit params --------------------------------------------
@@ -70,7 +67,8 @@ CONTROL_RATE = 20.0     # Hz
 STALE_TIMEOUT = 0.5     # s without lane error -> stop
 
 # --- end of the course (odometry x, measured from the start pose) ----
-FINISH_DISTANCE = 10.03  # m: the 10 m lane + 3 cm margin, then stop
+FINISH_DISTANCE = 10.44  # m: front starts 3 cm before the lane, rear ends 3 cm after it
+                         # (10 m lane + 0.372 m robot length + 2 x 3 cm)
 BLIND_FROM = 8.0         # m: past this, a lost lane means "tapes ended"
 
 
@@ -80,6 +78,8 @@ class PurePursuitController(Node):
 
         # Tuning (config/tuning_*.yaml); defaults = robust profile
         self.lookahead = self.declare_parameter('lookahead', LOOKAHEAD_LD).value
+        hfov = self.declare_parameter('camera_hfov', 0.934).value  # camera.yaml
+        self.focal_px = CX / math.tan(hfov / 2.0)                 # ~635
         self.speed = self.declare_parameter('forward_speed', FORWARD_SPEED).value
         self.slowdown = self.declare_parameter('slowdown', SLOWDOWN).value
         self.steer_limit = self.declare_parameter('steer_limit', STEER_LIMIT).value
@@ -93,6 +93,8 @@ class PurePursuitController(Node):
             'finish_distance', FINISH_DISTANCE).value
         self.blind_from = self.declare_parameter('blind_from', BLIND_FROM).value
         self.travel = 0.0               # odometry x from the start pose
+        self.finished = False
+        self.moved_at = None            # sim time when the robot started moving
         self.stop = False
         self.error = 0.0
         self.last_error_time = None
@@ -118,6 +120,14 @@ class PurePursuitController(Node):
 
     def on_odom(self, msg: Odometry) -> None:
         self.travel = msg.pose.pose.position.x
+        now = self.get_clock().now().nanoseconds * 1e-9
+        if self.moved_at is None and self.travel > 0.01:
+            self.moved_at = now
+        if self.travel >= self.finish and not self.finished:
+            self.finished = True
+            self.get_logger().info(
+                f'Finished: {self.travel:.3f} m of odometry in '
+                f'{now - self.moved_at:.1f} s (sim time)')
 
     def approach_cap(self) -> float:
         """Speed limit that falls to 0.1 m/s at the finish, so it stops on the mark."""
@@ -150,7 +160,7 @@ class PurePursuitController(Node):
         self.e_f += ALPHA_E * (self.error - self.e_f)
 
         # Bearing of lane centre: e>0 (lane right) -> negative (right).
-        bearing = -math.atan(self.e_f * CX / FOCAL_PX)
+        bearing = -math.atan(self.e_f * CX / self.focal_px)
 
         # omega = v * curvature, curvature = 2 sin(alpha) / Ld
         steer = (2.0 * self.speed * math.sin(bearing)) / self.lookahead

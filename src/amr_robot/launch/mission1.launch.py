@@ -16,18 +16,20 @@ from launch_ros.actions import Node
 
 sys.path.insert(0, os.path.dirname(__file__))
 from sim_common import (common_arguments, error_topic, estimator_argument, simulation,
-                        supervisor_actions, supervisor_argument, tuning_file)  # noqa: E402
+                        supervisor_actions, supervisor_argument, tuning_file,
+                        camera_file)  # noqa: E402
 
 
 def generate_launch_description():
     tuning = tuning_file(LaunchConfiguration('tuning'))
+    camera = camera_file()
 
     # Kalman filter: camera + IMU + encoders -> /amr/lane_error_filtered.
     state_estimator = Node(
         package='amr_robot',
         executable='state_estimator.py',
         output='screen',
-        parameters=[{'use_sim_time': True}, tuning],
+        parameters=[{'use_sim_time': True}, tuning, camera],
         condition=IfCondition(LaunchConfiguration('estimator')),
     )
 
@@ -37,7 +39,7 @@ def generate_launch_description():
         package='amr_robot',
         executable='lane_detector.py',
         output='screen',
-        parameters=[{'use_sim_time': True}, tuning],
+        parameters=[{'use_sim_time': True}, tuning, camera],
     )
 
     # enable_pid:=false lets manual tests (cmd_vel teleop) run without
@@ -49,7 +51,7 @@ def generate_launch_description():
         executable='pure_pursuit_controller.py',
         output='screen',
         parameters=[{'use_sim_time': True, 'error_topic': error_topic()},
-                    tuning],
+                    tuning, camera],
         condition=use_pure_pursuit,
     )
 

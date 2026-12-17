@@ -62,15 +62,59 @@ def common_arguments():
                               description='Open the Gazebo GUI window'),
         DeclareLaunchArgument('tuning', default_value='robust',
                               description='Pure pursuit tuning profile in config/tuning_<name>.yaml'),
-        DeclareLaunchArgument('start_x', default_value='-4.8',
-                              description='Initial robot x [m]'),
+        DeclareLaunchArgument('start_x', default_value='-5.22',
+                              description='Initial robot x [m]: front wheels 3 cm behind the start line x = -5.0'),
         DeclareLaunchArgument('start_y', default_value='0.0',
                               description='Initial robot y [m]'),
         DeclareLaunchArgument('start_z', default_value='0.01',
                               description='Initial robot z [m] (drop-in)'),
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='Initial robot yaw [rad]'),
+        DeclareLaunchArgument('follow', default_value='true',
+                              description='With gui:=true, the GUI camera follows the robot'),
+        DeclareLaunchArgument('follow_offset', default_value='-0.2 0 0.4',
+                              description='Follow camera offset from the robot "x y z" [m] '
+                                          '(x < 0 = behind, z = up)'),
     ]
+
+
+# Waits for the Gazebo GUI, then makes its camera follow the robot at a fixed
+# offset (the GUI's own Follow button uses a far offset and resets the zoom).
+FOLLOW_SCRIPT = '''
+read X Y Z <<< "$0"
+ready=0
+for i in $(seq 60); do
+  gz service -l 2>/dev/null | grep -q '^/gui/follow$' && { ready=1; break; }
+  sleep 1
+done
+[ $ready = 1 ] || { echo "follow camera: Gazebo GUI not found"; exit 0; }
+# The services set target and offset, the topic also the gain.  Sent several
+# times: a single "gz topic -p" message is often lost (the GUI
+# has not discovered the publisher yet) or arrives before the robot is in the
+# GUI scene; repeating it is harmless.
+for i in $(seq 10); do
+  gz service -s /gui/follow --reqtype gz.msgs.StringMsg --reptype gz.msgs.Boolean \\
+    --timeout 1000 --req 'data: "amr_robot"' >/dev/null 2>&1
+  gz service -s /gui/follow/offset --reqtype gz.msgs.Vector3d \\
+    --reptype gz.msgs.Boolean --timeout 1000 --req "x: $X, y: $Y, z: $Z" >/dev/null 2>&1
+  gz topic -t /gui/track -m gz.msgs.CameraTrack -p "track_mode: FOLLOW, \\
+follow_target: {name: 'amr_robot'}, follow_offset: {x: $X, y: $Y, z: $Z}, \\
+follow_pgain: 0.3"
+  sleep 1
+done
+echo "follow camera: amr_robot, offset $X $Y $Z"
+'''
+
+
+def follow_camera():
+    """GUI camera follows the robot (gui:=true follow:=true)."""
+    return ExecuteProcess(
+        cmd=['bash', '-c', FOLLOW_SCRIPT, LaunchConfiguration('follow_offset')],
+        output='screen',
+        condition=IfCondition(PythonExpression([
+            "'", LaunchConfiguration('gui'), "' == 'true' and '",
+            LaunchConfiguration('follow'), "' == 'true'"])),
+    )
 
 
 def supervisor_argument():
@@ -237,6 +281,7 @@ def simulation(world, extra_bridges=()):
 
     return [
         gz_resource_path,
+        follow_camera(),
         *snap_env_fixes,
         gz_sim_headless,
         gz_sim_gui,
@@ -247,6 +292,11 @@ def simulation(world, extra_bridges=()):
         bridge,
         imu_noise,
     ]
+
+
+def camera_file():
+    """config/camera.yaml: camera pose and field of view."""
+    return PathJoinSubstitution([FindPackageShare('amr_robot'), 'config', 'camera.yaml'])
 
 
 def tuning_file(name_substitution):

@@ -22,7 +22,8 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 sys.path.insert(0, os.path.dirname(__file__))
 from sim_common import (common_arguments, error_topic, estimator_argument, simulation,
-                        supervisor_actions, supervisor_argument, tuning_file)  # noqa: E402
+                        supervisor_actions, supervisor_argument, tuning_file,
+                        camera_file)  # noqa: E402
 
 START_LINE_X = -5.0              # where the road begins
 OBSTACLE_SIZE = (0.15, 0.20, 0.20)  # m: length, width, height
@@ -59,6 +60,7 @@ def number(name):
 
 def generate_launch_description():
     tuning = tuning_file(LaunchConfiguration('tuning'))
+    camera = camera_file()
     sim = {'use_sim_time': True}
 
     def node(executable, *parameters, **kwargs):
@@ -87,15 +89,15 @@ def generate_launch_description():
             '/amr/scan_raw@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan']),
         OpaqueFunction(function=spawn_obstacles),
         *supervisor_actions(),
-        node('lane_detector.py', tuning, {'two_lane': True}),
+        node('lane_detector.py', tuning, camera, {'two_lane': True}),
         node('ultrasonic_sim.py'),
         node('obstacle_detector.py'),
         node('lane_manager.py', {
             'trigger_distance': number('trigger_distance'),
             'change_length': number('change_length'),
         }),
-        node('state_estimator.py', tuning,
+        node('state_estimator.py', tuning, camera,
              condition=IfCondition(LaunchConfiguration('estimator'))),
-        node('pure_pursuit_controller.py', tuning, {'error_topic': error_topic()},
+        node('pure_pursuit_controller.py', tuning, camera, {'error_topic': error_topic()},
              condition=IfCondition(LaunchConfiguration('enable_control'))),
     ])

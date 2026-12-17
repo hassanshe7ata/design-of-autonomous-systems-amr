@@ -52,8 +52,8 @@
             <box><size>14 4 0.01</size></box>
           </geometry>
           <material>
-            <ambient>0.45 0.0 0.0 1</ambient>
-            <diffuse>0.45 0.0 0.0 1</diffuse>
+            <ambient>0.60 0.58 0.54 1</ambient>
+            <diffuse>0.60 0.58 0.54 1</diffuse>
           </material>
         </visual>
       </link>

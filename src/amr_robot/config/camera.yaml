@@ -1,0 +1,11 @@
+# Camera pose and lens, read by lane_detector, state_estimator and
+# pure_pursuit_controller.  Pi Camera v1.3 on the printed holder.
+# Calibrate on the real robot (docs/SIM2REAL.md 3.5) and write the values
+# here.  Keep urdf/amr_robot.urdf (camera_joint xyz/rpy, horizontal_fov) in
+# step so the simulation sees the same camera.
+/**:
+  ros__parameters:
+    camera_hfov: 0.934     # rad, horizontal field of view (53.5 deg)
+    camera_x: 0.12         # m, lens ahead of the robot centre
+    camera_z: 0.30         # m, lens above the floor
+    camera_pitch: 0.45     # rad, tilted down

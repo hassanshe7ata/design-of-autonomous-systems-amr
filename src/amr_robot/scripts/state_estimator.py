@@ -41,9 +41,7 @@ from rclpy.node import Node
 from sensor_msgs.msg import Imu
 from std_msgs.msg import Float32
 
-from camera_params import CAM_HFOV
 
-TAN_HALF_FOV = math.tan(CAM_HFOV / 2.0)
 H_LANE = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
 CHI2_GATE = 13.8        # 99.9 % for 2 measurements
 MAX_REJECTS = 10        # outliers in a row before trusting the camera again
@@ -131,11 +129,11 @@ class LaneKalman:
                 self._advance(step_t - self.t, v, gyro)
                 self.t = step_t
 
-    def lane_error(self, lookahead, shift=0.0):
+    def lane_error(self, lookahead, tan_half_fov, shift=0.0):
         """Same quantity as lane_detector.py: where the lane point appears."""
         d, theta = float(self.x[0]) - shift, float(self.x[1])
         y = -d / math.cos(theta) - lookahead * math.tan(theta)
-        return max(-1.0, min(1.0, -(y / lookahead) / TAN_HALF_FOV))
+        return max(-1.0, min(1.0, -(y / lookahead) / tan_half_fov))
 
 
 class StateEstimator(Node):
@@ -143,6 +141,7 @@ class StateEstimator(Node):
         super().__init__('state_estimator')
         p = self.declare_parameter
         self.lookahead = p('lookahead', 0.45).value   # from config/tuning_*.yaml
+        self.tan_half_fov = math.tan(p('camera_hfov', 0.934).value / 2.0)  # camera.yaml
         self.coast = p('coast_time', 0.4).value       # s without camera
         self.filter = LaneKalman(
             p('sigma_d', 0.02).value, p('sigma_theta', 0.04).value,
@@ -175,8 +174,9 @@ class StateEstimator(Node):
         self.filter.predict(t, self.v, msg.angular_velocity.z)
         ready = self.filter.ready
         lost = not ready or t - self.filter.last_lane > self.coast
-        self.error_pub.publish(Float32(data=math.nan if lost else
-                                       self.filter.lane_error(self.lookahead, self.shift)))
+        error = math.nan if lost else self.filter.lane_error(
+            self.lookahead, self.tan_half_fov, self.shift)
+        self.error_pub.publish(Float32(data=error))
         if not ready:
             return
         state = Vector3Stamped()
