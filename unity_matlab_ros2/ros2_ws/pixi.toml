@@ -1,0 +1,27 @@
+[workspace]
+name = "mct443s_ros2_ws"
+version = "1.0.0"
+description = "MCT443s Design of Autonomous Systems — Native Windows ROS2 Humble + Unity Simulation Workspace"
+channels = ["https://prefix.dev/robostack-humble", "conda-forge"]
+platforms = ["win-64"]
+
+[dependencies]
+ros-humble-desktop = "*"
+ros-humble-cv-bridge = "*"
+colcon-common-extensions = "*"
+numpy = "*"
+opencv = "*"
+setuptools = "*"
+pip = "*"
+
+[tasks]
+bridge     = "python -m ros_tcp_endpoint.default_server_endpoint --ros-args -p ROS_IP:=0.0.0.0 -p ROS_TCP_PORT:=10050"
+ekf        = "python src/mct443s_amr/ekf_localization_node.py"
+avoidance  = "python src/mct443s_amr/obstacle_avoidance_node.py"
+controller = "python src/mct443s_amr/motion_controller_node.py"
+lane       = "python src/mct443s_amr/lane_detection_node.py"
+verify     = "python verify_ros2_stack.py"
+topics     = "python -m ros2cli.cli topic list"
+nodes      = "python -m ros2cli.cli node list"
+echo-ekf   = "python -m ros2cli.cli topic echo /ekf/odom"
+rqt-graph  = "python -m rqt_graph.main"
