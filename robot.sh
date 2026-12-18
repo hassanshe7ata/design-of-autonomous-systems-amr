@@ -26,6 +26,15 @@ case "$MODE" in
   *) sed -n '2,14p' "$0"; exit 1 ;;
 esac
 
+# an earlier run still alive = two drivers / detectors fighting over the topics
+OLD=$(pgrep -af "ros2 launch amr_robot|amr_robot/lib/amr_robot/|camera_node" \
+      | grep -v -e camera_web.py -e pgrep)
+if [ -n "$OLD" ]; then
+  echo "An earlier run is still running:"; echo "$OLD"
+  echo "Stop it first:  ./stop.sh   (then start again)"
+  exit 1
+fi
+
 mkdir -p log
 LOG=log/robot_launch.log
 if [ "$MODE" = calibrate ]; then
