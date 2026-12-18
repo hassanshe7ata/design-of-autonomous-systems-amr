@@ -29,7 +29,9 @@ Error convention:
     that point.
 
 Algorithm (works with the robot up to ~40 cm off the lane center):
-    1. Black-tape mask: max(R, G, B) < threshold.
+    1. Tape mask.  tape_color 'black': max(R, G, B) < brightness_threshold.
+       'green': G - max(R, B) > green_margin (colour, not darkness: floor
+       veins, grout lines, shadows and reflections are grey and ignored).
     2. Each connected dark blob is a tape candidate.  Its pixels are
        projected onto the floor using the known camera pose, giving
        points (X forward, Y left) in metres.
@@ -86,6 +88,8 @@ class LaneDetector(Node):
         # tape vs floor, set for the real light (docs/SIM2REAL.md 3.7)
         self.threshold = self.declare_parameter(
             'brightness_threshold', BRIGHTNESS_THRESHOLD).value
+        self.tape_color = self.declare_parameter('tape_color', 'black').value
+        self.green_margin = self.declare_parameter('green_margin', 20).value
         self.two_lane = self.declare_parameter('two_lane', False).value
         self.shift = 0.0             # two-lane: target offset from right lane
         self.road = 0.0              # two-lane: right lane center Y, tracked
@@ -125,14 +129,24 @@ class LaneDetector(Node):
         self.top = int(rows[0])
         self.gx, self.gy = gx[self.top:], gy[self.top:]
 
+    def tape_mask(self, img, encoding):
+        """True where a pixel looks like tape."""
+        if self.tape_color == 'green':
+            r, g, b = (0, 1, 2) if encoding == 'rgb8' else (2, 1, 0)
+            img = img.astype(np.int16)
+            return (img[:, :, g] - np.maximum(img[:, :, r], img[:, :, b])
+                    > self.green_margin)
+        return img.max(axis=2) < self.threshold
+
     def find_lines(self, mask):
         """Return [(a, b, length, rows, cols)] for every tape-like blob."""
         count, labels, stats, _ = cv2.connectedComponentsWithStats(
             mask.astype(np.uint8))
         if count - 1 > MAX_BLOBS:
             self.get_logger().warn(
-                f'{count - 1} dark blobs: brightness_threshold {self.threshold} is '
-                'too high for this floor and light (docs/SIM2REAL.md 3.7)',
+                f'{count - 1} tape-coloured blobs: brightness_threshold / '
+                'green_margin does not fit this floor and light '
+                '(docs/SIM2REAL.md 3.7)',
                 throttle_duration_sec=5.0)
         lines = []
         for label in np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] >= 30) + 1:
@@ -274,7 +288,7 @@ class LaneDetector(Node):
         if self.gx is None:
             self.build_ground_map(msg.width, msg.height)
 
-        mask = img[self.top:].max(axis=2) < self.threshold
+        mask = self.tape_mask(img[self.top:], msg.encoding)
         lines = self.find_lines(mask)
         found = (self.road_center(lines) if self.two_lane
                  else self.lane_center(lines))

@@ -49,7 +49,7 @@ def setup(context):
     share = get_package_share_directory('amr_robot')
     config = os.path.join(share, 'config')
     hardware = os.path.join(config, 'robot_hw.yaml')
-    camera_yaml = os.path.join(config, 'camera.yaml')
+    camera_yaml = os.path.join(config, 'camera_robot.yaml')  # sim: camera.yaml
     tuning = os.path.join(config, f'tuning_{arg("tuning")}.yaml')
 
     def node(executable, *parameters, **kwargs):
