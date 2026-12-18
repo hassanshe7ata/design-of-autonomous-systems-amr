@@ -98,6 +98,10 @@ class LaneDetector(Node):
         self.brightness_ratio = self.declare_parameter('brightness_ratio', 0.0).value
         self.floor_level = float('nan')
         self.mask = None
+        # > 1: close gaps up to this many pixels in the tape mask (glare)
+        self.mask_close = int(self.declare_parameter('mask_close', 0).value)
+        self.close_kernel = cv2.getStructuringElement(
+            cv2.MORPH_ELLIPSE, (max(self.mask_close, 1),) * 2)
         self.why = ''                # why the last frame found no lane
         self.rejects = {}
         # pair check (defaults = sim-validated values)
@@ -331,7 +335,12 @@ class LaneDetector(Node):
         if self.gx is None:
             self.build_ground_map(msg.width, msg.height)
 
-        mask = self.mask = self.tape_mask(img[self.top:], msg.encoding)
+        mask = self.tape_mask(img[self.top:], msg.encoding)
+        if self.mask_close > 1:
+            # join tape pieces split by glare on glossy tape
+            mask = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE,
+                                    self.close_kernel).astype(bool)
+        self.mask = mask
         lines = self.find_lines(mask)
         found = (self.road_center(lines) if self.two_lane
                  else self.lane_center(lines))
