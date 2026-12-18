@@ -99,7 +99,7 @@ gyro bias.
 | Camera tilt | 0.45 rad down | design choice | 3.5 | `camera_pitch` in `config/camera.yaml` (sim and field); URDF |
 | Horizontal field of view | 0.934 rad (53.5 deg, Pi Camera v1.3), no distortion | datasheet, ideal pinhole | 3.5 | `camera_hfov` in `config/camera.yaml` (sim and field); URDF |
 | Image delay | nearly zero; 0.1 s tested | camera wired to the Pi | 3.6 | tuning |
-| Tape | 5 cm wide, 45 cm centre to centre, black | course track, as modelled | measure | `TAPE_SPACING` |
+| Tape | sim: 5 cm wide, 45 cm centre to centre; field: 2 cm tape, 40 cm gap (42 cm centre to centre), black | course track; measured | measure | `lane_width`, `tape_width` in `config/camera.yaml`; spacing learned within `spacing_tol` |
 | Floor and light | sim: black tape on dark red; field: black tape (home test: green, `config/camera_home.yaml`) | simulation world | 3.7 | `brightness_threshold` in `config/camera.yaml` (sim and field) |
 | IMU noise | heading 0.02 rad, gyro 0.01 rad/s, bias 0.01 rad/s | assumed MPU6050 class | 3.8 | filter covariances; `scripts/imu_noise.py` |
 

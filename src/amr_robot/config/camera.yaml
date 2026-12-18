@@ -16,4 +16,5 @@
     # Lane: tape spacing (centre to centre) = lane_width + tape_width.  The
     # detector learns the real spacing within +-spacing_tol of this.
     lane_width: 0.40       # m, gap between the tapes
-    tape_width: 0.05       # m
+    tape_width: 0.02       # m (real tape; the sim world still has 5 cm tape,
+                           # which the spacing learning absorbs)
