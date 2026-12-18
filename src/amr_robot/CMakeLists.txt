@@ -25,10 +25,9 @@ install(
     scripts/mpu6050_driver.py
     scripts/hcsr04_driver.py
     scripts/mission_console.py
-    scripts/motor_test.py
   DESTINATION lib/${PROJECT_NAME}
 )
-# imported by md02_driver.py, mpu6050_driver.py and motor_test.py
+# imported by md02_driver.py and mpu6050_driver.py
 install(FILES scripts/i2c_device.py DESTINATION lib/${PROJECT_NAME})
 
 ament_package()
