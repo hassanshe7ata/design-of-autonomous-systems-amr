@@ -18,6 +18,7 @@ vibration adds.
 
 Annotated image legend:
     white vertical line   image center (robot heading)
+    magenta               every pixel taken as tape colour (threshold check)
     blue  dots            pixels of the tapes the detector accepted
     yellow bar (bottom)   lane target the controller steers to
     green line            top of the searched floor area
@@ -186,7 +187,7 @@ class CameraWeb(Node):
                 page = (f'<html><body style="margin:0;background:#222;color:#ddd;'
                         f'font-family:sans-serif"><img src="/stream" '
                         f'style="width:100%;max-width:960px;display:block"><p>'
-                        f'{node.topic} &mdash; white: image center, blue: tapes, '
+                        f'{node.topic} &mdash; white: image center, magenta: tape-coloured, blue: accepted tapes, '
                         f'yellow: lane target, red box: lost</p></body></html>')
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html')

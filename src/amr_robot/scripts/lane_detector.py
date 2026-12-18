@@ -88,6 +88,11 @@ class LaneDetector(Node):
         # tape vs floor, set for the real light (docs/SIM2REAL.md 3.7)
         self.threshold = self.declare_parameter(
             'brightness_threshold', BRIGHTNESS_THRESHOLD).value
+        # > 0: black-tape threshold = this x floor brightness (median), which
+        # follows the light; 0: fixed brightness_threshold
+        self.brightness_ratio = self.declare_parameter('brightness_ratio', 0.0).value
+        self.floor_level = float('nan')
+        self.mask = None
         self.tape_color = self.declare_parameter('tape_color', 'black').value
         self.green_margin = self.declare_parameter('green_margin', 20).value
         self.two_lane = self.declare_parameter('two_lane', False).value
@@ -136,7 +141,15 @@ class LaneDetector(Node):
             img = img.astype(np.int16)
             return (img[:, :, g] - np.maximum(img[:, :, r], img[:, :, b])
                     > self.green_margin)
-        return img.max(axis=2) < self.threshold
+        value = img.max(axis=2)
+        if self.brightness_ratio > 0:
+            # relative to the floor: the median of the searched area is floor
+            # (the tapes cover a small part), so light and exposure changes
+            # move the threshold with them
+            self.floor_level = float(np.median(value[::4, ::4]))
+            self.threshold = int(np.clip(self.brightness_ratio * self.floor_level,
+                                         15, 220))
+        return value < self.threshold
 
     def find_lines(self, mask):
         """Return [(a, b, length, rows, cols)] for every tape-like blob."""
@@ -288,7 +301,7 @@ class LaneDetector(Node):
         if self.gx is None:
             self.build_ground_map(msg.width, msg.height)
 
-        mask = self.tape_mask(img[self.top:], msg.encoding)
+        mask = self.mask = self.tape_mask(img[self.top:], msg.encoding)
         lines = self.find_lines(mask)
         found = (self.road_center(lines) if self.two_lane
                  else self.lane_center(lines))
@@ -322,6 +335,8 @@ class LaneDetector(Node):
     def publish_debug(self, msg, img, lines, value):
         dbg = img[:, :, ::-1].copy() if msg.encoding == 'rgb8' else img.copy()
         cx = msg.width // 2
+        if self.mask is not None and self.mask.shape[0] == msg.height - self.top:
+            dbg[self.top:][self.mask] = (255, 0, 255)       # tape-coloured px
         dbg[self.top:self.top + 2] = (0, 255, 0)            # search boundary
         dbg[:, cx - 1:cx + 1] = (255, 255, 255)             # image center
         for *_, rows, cols in lines:                        # accepted tapes
@@ -332,6 +347,12 @@ class LaneDetector(Node):
             dbg[-40:, x - 3:x + 4] = (0, 255, 255)
         else:
             dbg[0:20, 0:200] = (0, 0, 255)                  # lane lost
+        if self.tape_color == 'green':
+            info = f'green_margin {self.green_margin}'
+        else:
+            info = f'threshold {self.threshold}  floor {self.floor_level:.0f}'
+        cv2.putText(dbg, f'{info}  tapes {len(lines)}', (210, 15),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1, cv2.LINE_AA)
         out = Image()
         out.header = msg.header
         out.height, out.width = msg.height, msg.width

@@ -1,4 +1,4 @@
-# HOME TEST ONLY: green tape on marble, temporary camera mount.
+# HOME TEST ONLY: black tape on light marble, home light, temporary mount.
 #   ./robot.sh drive camera_config:=home
 # The field uses config/camera.yaml (black tape, sim camera pose), the
 # default.  Edits take effect at the next ./robot.sh start (no rebuild).
@@ -9,9 +9,13 @@
     camera_z: 0.30         # m, lens above the floor
     camera_pitch: 0.67     # rad, tilted down; 0.67 makes the two tapes
                            # parallel on the floor (first floor image, 2026-12-18)
-    # Tape: green on light marble.  A pixel is tape if G - max(R, B) is above
-    # green_margin (floor greys ~0-14, tape ~25-50).  Lower it if the far
-    # tape breaks up, raise it if floor spots light up.
-    tape_color: green
+    # Black tape.  A pixel is tape if its brightest channel is below
+    # brightness_ratio x floor brightness (median of the image), so the
+    # threshold follows the light.  Debug image: magenta = pixels taken as
+    # tape, blue = accepted tapes, top text = threshold and floor level.
+    # Tape not magenta: raise the ratio.  Floor veins/shadows magenta: lower it.
+    tape_color: black
+    brightness_ratio: 0.5
+    brightness_threshold: 60   # only used with brightness_ratio: 0
+    # green tape instead: tape_color: green, green_margin: 20
     green_margin: 20
-    brightness_threshold: 60   # only used with tape_color: black
