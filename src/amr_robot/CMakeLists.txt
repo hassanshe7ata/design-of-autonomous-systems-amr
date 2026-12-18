@@ -25,6 +25,7 @@ install(
     scripts/mpu6050_driver.py
     scripts/hcsr04_driver.py
     scripts/mission_console.py
+    scripts/floor_calibration.py
   DESTINATION lib/${PROJECT_NAME}
 )
 # imported by md02_driver.py and mpu6050_driver.py

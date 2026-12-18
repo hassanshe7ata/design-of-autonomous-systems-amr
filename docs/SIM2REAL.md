@@ -129,34 +129,42 @@ computed with the same `effective_track` and can only confirm it. The gyro
 measures the real rotation; where the IMU sits on the robot does not matter
 for this (only that it is flat).
 
-1. Robot on the track floor, `./robot.sh drive camera:=none ultrasonic:=false`,
-   standing still until `gyro bias` is in the log.
-2. Turn on the spot at `w = 1.0` for 10 s (about 1.6 turns), both directions.
-   Record the angle turned by the gyro (integrated `angular_velocity.z`) and
-   by the odometry (yaw of `/amr/diff_drive_base_controller/odom`, unwrapped).
-   A calibration script that commands the turn and prints both angles is
-   still to be written (PROJECT_STATUS.md, Open). Without it: mark the
-   robot's heading on the floor and count the turns.
-3. Correct the track:
+**`./robot.sh calibrate`** does 3.3 and 3.2 together (wheel radius first:
+the turn angle from odometry depends on it). Robot on the floor, standing
+still at the start. You need a start mark with 2.5 m free ahead and a marker
+line to align the heading with (a tape line under the robot's centre, or a
+line it points along).
 
-       new effective_track = old effective_track * odometry angle / gyro angle
-
-   (with floor marks: commanded angle / measured angle instead of odometry /
-   gyro.) Put the value into `config/robot_hw.yaml` (`effective_track`) and
+1. **Straight:** it drives 2 m by odometry at 0.3 m/s. Measure the distance
+   really driven (cm, same point on the robot) and the sideways drift
+   (cm, + = left).
+   `new wheel_radius = old * measured / odometry`
+2. **Left, then right turn:** align with the marker, Enter. It stands still
+   3 s (gyro drift, removed), turns on the spot at 1 rad/s until the gyro
+   counts 2 full turns, and stops. Measure the heading miss from the marker
+   in degrees (+ past it, - short of it).
+   `true angle = 720 + miss`,
+   `new effective_track = old * odometry angle (new radius) / true angle`,
+   `new gyro_scale = old * true angle / gyro angle`
+3. It prints the new values and appends them to `log/floor_calibration.txt`.
+   Put `wheel_radius`, `effective_track` (and `gyro_scale` if off by more
+   than 2 %) into `config/robot_hw.yaml`; also `WHEEL_RADIUS` /
    `EFFECTIVE_TRACK` in `scripts/pure_pursuit_controller.py`; for the
-   simulation: multiplier = new effective_track / 0.2225 in
+   simulation the multiplier = effective_track / 0.2225 in
    `config/amr_diff_drive.yaml` (section 6).
-4. Repeat until gyro and odometry agree within 5 %, then check while
-   driving (`v = 0.5`, `w = 0.8`). Target: within 10 %. The value may
-   differ between floors: measure on the competition floor if possible.
+4. Run it again with the new values: the odometry should then match your
+   measurements within 2 %, left and right within 5 % of each other. The
+   value may differ between floors: measure on the competition floor if
+   possible. Options: `TURNS=1`, `SPEED=0.8`, `DISTANCE=1.5`,
+   `STRAIGHT_SPEED=0.5 ./robot.sh calibrate`.
+
+Checked in the simulation (true values 0.046 m / 0.5025 m, no marker input):
+it returned 0.5023 / 0.5026 m left / right.
 
 ### 3.3 Wheel radius
-Command `v = 0.5` for 4 s.
-
-    new radius = old radius * measured distance / commanded distance
-
-Also note the sideways drift. More than a few cm over 2 m means unequal motors
-or uneven roller contact: fix that before tuning.
+Part of `./robot.sh calibrate` (3.2, straight run). Also note the sideways
+drift: more than a few cm over 2 m means unequal motors or uneven roller
+contact: fix that before tuning.
 
 ### 3.4 Response and deadband
 - Find the smallest command at which each wheel starts moving on the floor.

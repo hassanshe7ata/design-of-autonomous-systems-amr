@@ -45,6 +45,8 @@ class MPU6050Driver(Node):
         # axis signs (chip x y z -> robot x forward, y left, z up)
         self.signs = list(p('axis_signs', [1.0, 1.0, 1.0]).value)
         self.gyro_noise = p('gyro_noise_std', 0.01).value          # rad/s
+        # true rate / measured rate, from the floor calibration (marker turns)
+        self.gyro_scale = p('gyro_scale', 1.0).value
         self.calibration_samples = int(p('calibration_time', 2.0).value * rate)
 
         self.chip = I2CDevice(bus, address)
@@ -116,7 +118,7 @@ class MPU6050Driver(Node):
         msg.header.frame_id = 'imu_link'
         msg.orientation_covariance[0] = -1.0
         msg.angular_velocity.x, msg.angular_velocity.y, msg.angular_velocity.z = (
-            g - b for g, b in zip(gyro, self.bias))
+            (g - b) * self.gyro_scale for g, b in zip(gyro, self.bias))
         msg.linear_acceleration.x, msg.linear_acceleration.y, msg.linear_acceleration.z = accel
         for i in (0, 4, 8):
             msg.angular_velocity_covariance[i] = self.gyro_noise ** 2

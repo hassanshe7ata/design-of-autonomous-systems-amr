@@ -11,8 +11,10 @@ md02_driver:
     address: 52               # 0x34
     motor_type: 3             # register 0x14, as the old firmware
     encoder_polarity: 0       # register 0x15
-    wheel_radius: 0.046       # m (3.3)
-    effective_track: 0.5025   # m, turning (3.2); also EFFECTIVE_TRACK in pure_pursuit_controller.py
+    # wheel_radius and effective_track: ./robot.sh calibrate (SIM2REAL 3.2,
+    # 3.3); also WHEEL_RADIUS / EFFECTIVE_TRACK in pure_pursuit_controller.py
+    wheel_radius: 0.046       # m
+    effective_track: 0.5025   # m, mecanum turning base (wheelbase + track)
     ticks_per_rev: 1980.0     # encoder pulses per wheel turn (turn a wheel 10x: ~19800)
     max_acceleration: 1.0     # m/s^2
     max_angular_acceleration: 10.0  # rad/s^2
@@ -35,6 +37,7 @@ mpu6050_driver:
     axis_signs: [1.0, 1.0, 1.0]   # flip so that turning left gives +z
     calibration_time: 2.0     # s standing still at start (gyro bias)
     gyro_noise_std: 0.01      # rad/s (3.8)
+    gyro_scale: 1.0           # true / measured turn rate (./robot.sh calibrate)
 
 hcsr04_driver:
   ros__parameters:
