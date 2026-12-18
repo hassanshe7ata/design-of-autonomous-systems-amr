@@ -61,7 +61,9 @@ ANGLE_TOL = 0.2         # rad, max angle between the two tape lines
 LOOKAHEAD = 0.45        # m, default of the 'lookahead' parameter
 
 # --- detection ------------------------------------------------------------
-BRIGHTNESS_THRESHOLD = 60   # max channel below this = black tape
+BRIGHTNESS_THRESHOLD = 60   # default of 'brightness_threshold' (camera.yaml):
+                            # max channel below this = black tape
+MAX_BLOBS = 200             # more dark blobs than this: threshold too high
 MIN_X, MAX_X = 0.20, 2.80   # m, floor distance band that is searched
 MIN_LENGTH = 0.20           # m, shortest tape segment accepted
 MAX_WIDTH = 0.20            # m, widest dark run accepted (tape is 5 cm)
@@ -81,6 +83,9 @@ class LaneDetector(Node):
         self.cam_x = self.declare_parameter('camera_x', 0.12).value
         self.cam_z = self.declare_parameter('camera_z', 0.30).value
         self.cam_pitch = self.declare_parameter('camera_pitch', 0.45).value
+        # tape vs floor, set for the real light (docs/SIM2REAL.md 3.7)
+        self.threshold = self.declare_parameter(
+            'brightness_threshold', BRIGHTNESS_THRESHOLD).value
         self.two_lane = self.declare_parameter('two_lane', False).value
         self.shift = 0.0             # two-lane: target offset from right lane
         self.road = 0.0              # two-lane: right lane center Y, tracked
@@ -122,12 +127,20 @@ class LaneDetector(Node):
 
     def find_lines(self, mask):
         """Return [(a, b, length, rows, cols)] for every tape-like blob."""
-        count, labels = cv2.connectedComponents(mask.astype(np.uint8))
+        count, labels, stats, _ = cv2.connectedComponentsWithStats(
+            mask.astype(np.uint8))
+        if count - 1 > MAX_BLOBS:
+            self.get_logger().warn(
+                f'{count - 1} dark blobs: brightness_threshold {self.threshold} is '
+                'too high for this floor and light (docs/SIM2REAL.md 3.7)',
+                throttle_duration_sec=5.0)
         lines = []
-        for label in range(1, count):
-            rows, cols = np.nonzero(labels == label)
-            if rows.size < 30:
-                continue
+        for label in np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] >= 30) + 1:
+            # pixels of this blob, searched only inside its bounding box
+            x0, y0, w, h = stats[label, :4]
+            rows, cols = np.nonzero(labels[y0:y0 + h, x0:x0 + w] == label)
+            rows += y0
+            cols += x0
             # one center point per image row of the blob
             urows, inverse = np.unique(rows, return_inverse=True)
             n = np.bincount(inverse)
@@ -261,7 +274,7 @@ class LaneDetector(Node):
         if self.gx is None:
             self.build_ground_map(msg.width, msg.height)
 
-        mask = img[self.top:].max(axis=2) < BRIGHTNESS_THRESHOLD
+        mask = img[self.top:].max(axis=2) < self.threshold
         lines = self.find_lines(mask)
         found = (self.road_center(lines) if self.two_lane
                  else self.lane_center(lines))

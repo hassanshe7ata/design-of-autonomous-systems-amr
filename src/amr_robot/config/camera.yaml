@@ -9,3 +9,7 @@
     camera_x: 0.12         # m, lens ahead of the robot centre
     camera_z: 0.30         # m, lens above the floor
     camera_pitch: 0.45     # rad, tilted down
+    # Tape vs floor (lane_detector): a pixel is tape if its brightest colour
+    # channel is below this (0..255).  Set it between the tape and floor
+    # values under the real light (docs/SIM2REAL.md 3.7).
+    brightness_threshold: 60
