@@ -25,3 +25,7 @@
     spacing_tol: 0.12      # m, allowed error of the 0.45 m tape spacing
     angle_tol: 0.35        # rad, allowed angle between the two tapes
     mask_close: 7          # px, join tape pieces split by glare (0 = off)
+    # Lane: tape spacing (centre to centre) = lane_width + tape_width.  The
+    # detector learns the real spacing within +-spacing_tol of this.
+    lane_width: 0.40       # m, gap between the tapes
+    tape_width: 0.05       # m

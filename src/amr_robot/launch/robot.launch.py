@@ -77,12 +77,18 @@ def setup(context):
         # Sensor in its full-view 1296x972 mode, scaled to 640x480 by the
         # ISP: the 640x480 sensor mode never delivered a frame on our module
         # ("Failed to start streaming: Connection timed out").
+        cam_params = {'width': width, 'height': height, 'format': 'RGB888', 'camera': 0}
+        fps = float(arg('camera_fps'))
+        if fps > 0:
+            # fixed frame time: auto exposure may not stretch frames in dim
+            # light (15 fps at home), it raises the gain instead
+            period = int(1e6 / fps)
+            cam_params['FrameDurationLimits'] = [period, period]
         actions.append(Node(
             package='camera_ros', executable='camera_node', name='pi_camera',
             namespace='amr', output='screen',
-            parameters=[REAL_TIME, {'width': width, 'height': height,
-                                    'format': 'RGB888', 'camera': 0,
-                                    'sensor_mode': arg('camera_sensor_mode')}],
+            parameters=[REAL_TIME, cam_params,
+                        {'sensor_mode': arg('camera_sensor_mode')}],
             remappings=[('~/image_raw', '/amr/camera')]))
     elif camera == 'v4l2' and have('v4l2_camera'):
         actions.append(Node(
@@ -152,6 +158,9 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_config', default_value='field',
                               description='field (config/camera.yaml, black tape) '
                                           'or home (config/camera_home.yaml, green tape)'),
+        DeclareLaunchArgument('camera_fps', default_value='0',
+                              description='libcamera: fixed frame rate (0 = auto '
+                                          'exposure decides; dim light -> 15 fps)'),
         DeclareLaunchArgument('camera_sensor_mode', default_value='1296:972',
                               description='libcamera sensor mode "width:height" (OV5647: '
                                           '1296:972 full view; 640:480 failed on our module)'),

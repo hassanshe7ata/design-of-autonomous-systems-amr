@@ -57,7 +57,8 @@ from std_msgs.msg import Float32
 # (camera_hfov, camera_x, camera_z, camera_pitch).
 
 # --- lane model -----------------------------------------------------------
-TAPE_SPACING = 0.45     # m between tape centers (40 cm lane + 5 cm tape)
+TAPE_SPACING = 0.45     # m, lane_manager's lane shift (40 cm lane + 5 cm tape);
+                        # the detector uses lane_width + tape_width (parameters)
 SPACING_TOL = 0.08      # m
 ANGLE_TOL = 0.2         # rad, max angle between the two tape lines
 LOOKAHEAD = 0.45        # m, default of the 'lookahead' parameter
@@ -112,7 +113,13 @@ class LaneDetector(Node):
         self.two_lane = self.declare_parameter('two_lane', False).value
         self.shift = 0.0             # two-lane: target offset from right lane
         self.road = 0.0              # two-lane: right lane center Y, tracked
-        self.spacing = TAPE_SPACING  # two-lane: tape spacing as measured
+        # nominal tape spacing (centre to centre) = lane width + tape width;
+        # pairs must be within spacing_tol of it.  The actual spacing is
+        # learned from two-tape frames (judges / human error) and used for
+        # the one-tape case.
+        self.nominal = (self.declare_parameter('lane_width', 0.40).value
+                        + self.declare_parameter('tape_width', 0.05).value)
+        self.spacing = self.nominal  # tape spacing as measured
         if self.two_lane:
             self.create_subscription(Float32, '/amr/lane_shift', self.on_shift, 10)
         self.gx = None               # per-pixel floor coordinates
@@ -231,31 +238,33 @@ class LaneDetector(Node):
                 spacing = abs(ys[i] - ys[j]) * math.cos(0.5 * (h1 + h2))
                 if abs(h1 - h2) > self.angle_tol:
                     continue
-                if abs(spacing - TAPE_SPACING) <= self.spacing_tol:
-                    pairs.append((abs(spacing - TAPE_SPACING),
+                if abs(spacing - self.nominal) <= self.spacing_tol:
+                    pairs.append((abs(spacing - self.spacing), spacing,
                                   0.5 * (ys[i] + ys[j]),
                                   0.5 * (lines[i][1] + lines[j][1])))
         if pairs:
             self.why = ''
-            return (*min(pairs)[1:], 2)
+            _, spacing, center, slope = min(pairs)   # closest to the learned one
+            self.spacing += 0.1 * (spacing - self.spacing)
+            return center, slope, 2
         if len(lines) >= 2:      # explain with the two longest lines
             (a1, b1, *_), (a2, b2, *_) = sorted(lines, key=lambda l: -l[2])[:2]
             h1, h2 = math.atan(b1), math.atan(b2)
             spacing = abs(a1 - a2 + (b1 - b2) * self.lookahead) * math.cos(0.5 * (h1 + h2))
             self.why = (f'pair rejected: spacing {spacing:.2f} m '
-                        f'(want {TAPE_SPACING}+-{self.spacing_tol}), angle '
+                        f'(want {self.nominal:.2f}+-{self.spacing_tol}), angle '
                         f'{math.degrees(abs(h1 - h2)):.0f} deg '
                         f'(max {math.degrees(self.angle_tol):.0f})')
         if not lines:
             return None
         a, b, *_ = max(lines, key=lambda line: line[2])
-        half = 0.5 * TAPE_SPACING * math.hypot(1.0, b)
+        half = 0.5 * self.spacing * math.hypot(1.0, b)
         y = a + b * self.lookahead
         if self.prev_center is None:
             # no history (start, or after a loss): assume the robot is inside
             # the lane, so the center is on the robot's side of this tape.
             # a = tape Y beside the robot; perpendicular distance a/hypot.
-            if abs(a) / math.hypot(1.0, b) > TAPE_SPACING:
+            if abs(a) / math.hypot(1.0, b) > self.spacing:
                 self.why = 'one tape, robot not between the tapes'
                 return None
             return (y + half if a < 0 else y - half), b, 1
@@ -278,7 +287,7 @@ class LaneDetector(Node):
                     continue
                 heading = 0.5 * (h1 + h2)
                 spacing = abs(ys[i] - ys[j]) * math.cos(heading)
-                if abs(spacing - TAPE_SPACING) > self.spacing_tol:
+                if abs(spacing - self.nominal) > self.spacing_tol:
                     continue
                 mid = 0.5 * (ys[i] + ys[j])
                 for lane in (0, 1):     # is this pair the right or left lane?
@@ -310,7 +319,7 @@ class LaneDetector(Node):
         for k in (0, 1):                # learn the spacing
             if k in tapes and k + 1 in tapes:
                 width = (tapes[k + 1] - tapes[k]) / scale
-                if abs(width - TAPE_SPACING) <= self.spacing_tol:
+                if abs(width - self.nominal) <= self.spacing_tol:
                     self.spacing += 0.1 * (width - self.spacing)
 
         centers, used = [], []

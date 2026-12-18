@@ -13,3 +13,7 @@
     # channel is below this (0..255).  Set it between the tape and floor
     # values under the real light (docs/SIM2REAL.md 3.7).
     brightness_threshold: 60
+    # Lane: tape spacing (centre to centre) = lane_width + tape_width.  The
+    # detector learns the real spacing within +-spacing_tol of this.
+    lane_width: 0.40       # m, gap between the tapes
+    tape_width: 0.05       # m

@@ -45,6 +45,7 @@ REG_MOTOR_TYPE = 0x14
 REG_POLARITY = 0x15
 REG_SPEED = 0x33
 REG_ENCODERS = 0x3C
+SPEED_SMOOTHING = 0.1       # s, low-pass of the odometry speed
 
 
 def stop_motors(board: I2CDevice) -> None:
@@ -90,6 +91,9 @@ class MD02Driver(Node):
         self.cmd_time = None
         self.v = self.w = 0.0               # ramped command
         self.last_counts = None
+        self.last_read = 0.0
+        self.v_meas = 0.0                  # odometry speed, smoothed
+        self.w_meas = 0.0
         self.last_time = time.monotonic()
         self.x = self.y = self.yaw = 0.0
         self.errors = 0
@@ -162,6 +166,7 @@ class MD02Driver(Node):
         try:
             self.board.write(REG_SPEED, struct.pack('<4b', *values))
             counts = struct.unpack('<4i', self.board.read(REG_ENCODERS, 16))
+            read_time = time.monotonic()
         except OSError as e:
             self.errors += 1
             self.failed += 1
@@ -171,13 +176,17 @@ class MD02Driver(Node):
                 self.ready = False
             return
         self.failed = 0
-        self.publish_odom(counts, dt)
+        self.publish_odom(counts, read_time)
 
-    def publish_odom(self, counts, dt) -> None:
+    def publish_odom(self, counts, read_time) -> None:
         self.counts_pub.publish(Int32MultiArray(data=list(counts)))
         if self.last_counts is None:
-            self.last_counts = counts
+            self.last_counts, self.last_read = counts, read_time
             return
+        # speed over the time between the two encoder reads (a skipped
+        # cycle or timer jitter then does not show up as a speed spike)
+        dt = max(1e-3, read_time - self.last_read)
+        self.last_read = read_time
         moved = [(counts[ch] - self.last_counts[ch]) * sign * self.m_per_tick
                  for ch, sign in zip(self.channels, self.encoder_signs)]   # FL FR BL BR
         self.last_counts = counts
@@ -198,8 +207,11 @@ class MD02Driver(Node):
         odom.pose.pose.position.y = self.y
         odom.pose.pose.orientation.z = math.sin(self.yaw / 2.0)
         odom.pose.pose.orientation.w = math.cos(self.yaw / 2.0)
-        odom.twist.twist.linear.x = distance / dt
-        odom.twist.twist.angular.z = turn / dt
+        k = min(1.0, dt / SPEED_SMOOTHING)       # ~0.1 s low-pass
+        self.v_meas += k * (distance / dt - self.v_meas)
+        self.w_meas += k * (turn / dt - self.w_meas)
+        odom.twist.twist.linear.x = self.v_meas
+        odom.twist.twist.angular.z = self.w_meas
         self.odom_pub.publish(odom)
 
     def stop(self) -> None:
