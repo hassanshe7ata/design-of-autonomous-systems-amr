@@ -72,6 +72,22 @@ class CameraWeb(Node):
         elif self.viewers == 0 and self.image_sub is not None:
             self.destroy_subscription(self.image_sub)
             self.image_sub = None
+        # no image for 2 s: show why instead of a blank page
+        if self.viewers > 0 and time.monotonic() - self.last_encode > 2.0:
+            img = np.zeros((480, 640, 3), np.uint8)
+            for i, line in enumerate([f'NO IMAGES on {self.topic}', '',
+                                      *self.status_text().split('  ')]):
+                cv2.putText(img, line, (20, 60 + 35 * i), cv2.FONT_HERSHEY_SIMPLEX,
+                            0.7, (0, 0, 255), 2, cv2.LINE_AA)
+            self.publish_jpeg(img)
+
+    def publish_jpeg(self, img):
+        ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 70])
+        if ok:
+            with self.lock:
+                self.jpeg = buf.tobytes()
+                self.frame_id += 1
+                self.lock.notify_all()
 
     def status_text(self):
         now = time.monotonic()
@@ -110,12 +126,7 @@ class CameraWeb(Node):
         cv2.rectangle(img, (0, msg.height - 22), (msg.width, msg.height), (0, 0, 0), -1)
         cv2.putText(img, text, (5, msg.height - 6), cv2.FONT_HERSHEY_SIMPLEX,
                     0.45, color, 1, cv2.LINE_AA)
-        ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 70])
-        if ok:
-            with self.lock:
-                self.jpeg = buf.tobytes()
-                self.frame_id += 1
-                self.lock.notify_all()
+        self.publish_jpeg(img)
 
     # --- HTTP side ----------------------------------------------------------
     def serve(self):
