@@ -117,12 +117,38 @@ Do 3.1 to 3.4 with the wheels off the ground first.
   together (similar motors stall at 1.2 to 1.8 A each; check yours).
 
 ### 3.2 Turn rate (most important)
-Command `v = 0`, `w = 1.0` for 10 s on the track floor, both directions.
+**Do it at the first floor session, before any lane test.** Mecanum rollers
+slip, so the robot turns more slowly than the wheels suggest. The motor driver
+and the odometry use `effective_track` (0.5025 m, the simulated value) to
+turn `w` into wheel speeds and wheel distances into a heading. If it is
+wrong, every steering command and the odometry heading are wrong by the
+same factor.
 
-    new multiplier = old multiplier * commanded angle / measured angle
-    EFFECTIVE_TRACK = 0.2225 * new multiplier
+Measure against the **gyro**, not against the odometry: the odometry yaw is
+computed with the same `effective_track` and can only confirm it. The gyro
+measures the real rotation; where the IMU sits on the robot does not matter
+for this (only that it is flat).
 
-Repeat while driving (`v = 0.5`, `w = 0.8`). Target: within 10 %.
+1. Robot on the track floor, `./robot.sh drive camera:=none ultrasonic:=false`,
+   standing still until `gyro bias` is in the log.
+2. Turn on the spot at `w = 1.0` for 10 s (about 1.6 turns), both directions.
+   Record the angle turned by the gyro (integrated `angular_velocity.z`) and
+   by the odometry (yaw of `/amr/diff_drive_base_controller/odom`, unwrapped).
+   A calibration script that commands the turn and prints both angles is
+   still to be written (PROJECT_STATUS.md, Open). Without it: mark the
+   robot's heading on the floor and count the turns.
+3. Correct the track:
+
+       new effective_track = old effective_track * odometry angle / gyro angle
+
+   (with floor marks: commanded angle / measured angle instead of odometry /
+   gyro.) Put the value into `config/robot_hw.yaml` (`effective_track`) and
+   `EFFECTIVE_TRACK` in `scripts/pure_pursuit_controller.py`; for the
+   simulation: multiplier = new effective_track / 0.2225 in
+   `config/amr_diff_drive.yaml` (section 6).
+4. Repeat until gyro and odometry agree within 5 %, then check while
+   driving (`v = 0.5`, `w = 0.8`). Target: within 10 %. The value may
+   differ between floors: measure on the competition floor if possible.
 
 ### 3.3 Wheel radius
 Command `v = 0.5` for 4 s.
@@ -264,7 +290,7 @@ session. Keep a short log: date, battery level, values changed, result.
 | Quantity | Simulated | Measured | Date |
 |---|---|---|---|
 | Wheel speed under load [rad/s] | 16.5 | | |
-| Turn multiplier | 2.258 | | |
+| Turn multiplier (effective_track / 0.2225) | 2.258 | | |
 | Wheel radius [m] | 0.046 | | |
 | Camera x / z / tilt | 0.12 / 0.30 / 0.45 | | |
 | Camera horizontal FOV [rad] | 0.934 | | |

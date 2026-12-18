@@ -101,7 +101,11 @@ IMU, ground-truth topic, `two_loop_controller.py`, `evaluate_run.py`,
 
 ## Open
 
-- Hardware: drivers, launch files, measurements (`SIM2REAL.md`).
+- Hardware: measurements (`SIM2REAL.md` section 3). Motors pass (signs
+  measured 2026-12-18), IMU in test, camera and ultrasonic next.
+- Turn calibration script for the first floor session (`SIM2REAL.md` 3.2):
+  turn on the spot at 1 rad/s for 10 s, print the gyro angle, the odometry
+  angle and the corrected `effective_track`.
 - Localization write-up (wheel odometry is used by `lane_manager` and the
   filter).
 - Report, video, responsibility sheet.
