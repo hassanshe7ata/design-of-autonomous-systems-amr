@@ -246,11 +246,19 @@ class LaneDetector(Node):
                         f'(want {TAPE_SPACING}+-{self.spacing_tol}), angle '
                         f'{math.degrees(abs(h1 - h2)):.0f} deg '
                         f'(max {math.degrees(self.angle_tol):.0f})')
-        if self.prev_center is None or not lines:
-            return None      # a single tape is ambiguous without history
+        if not lines:
+            return None
         a, b, *_ = max(lines, key=lambda line: line[2])
         half = 0.5 * TAPE_SPACING * math.hypot(1.0, b)
         y = a + b * self.lookahead
+        if self.prev_center is None:
+            # no history (start, or after a loss): assume the robot is inside
+            # the lane, so the center is on the robot's side of this tape.
+            # a = tape Y beside the robot; perpendicular distance a/hypot.
+            if abs(a) / math.hypot(1.0, b) > TAPE_SPACING:
+                self.why = 'one tape, robot not between the tapes'
+                return None
+            return (y + half if a < 0 else y - half), b, 1
         center = min((y - half, y + half), key=lambda c: abs(c - self.prev_center))
         if abs(center - self.prev_center) >= 0.15:
             return None
