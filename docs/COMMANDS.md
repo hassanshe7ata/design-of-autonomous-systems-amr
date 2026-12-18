@@ -189,11 +189,15 @@ ninja -C build -j2
 sudo ninja -C build install && sudo ldconfig
 cam -l                                  # now lists the ov5647
 
-# 2. camera_ros against it
-sudo apt remove -y ros-jazzy-camera-ros
+# 2. camera_ros against it.  Only one libcamera may be installed: with the
+#    ROS copy (ros-jazzy-libcamera) next to it the camera node fails with
+#    "IPAProxy ... Failed to call start: -110" / "Failed to start streaming".
+sudo apt remove -y ros-jazzy-camera-ros ros-jazzy-libcamera
+# new terminal, then:
 mkdir -p ~/camera_ws/src && cd ~/camera_ws
 git clone https://github.com/christianrauch/camera_ros.git src/camera_ros
 source /opt/ros/jazzy/setup.bash
+sudo rosdep init 2>/dev/null; rosdep update
 rosdep install -y --from-paths src --ignore-src --skip-keys=libcamera
 export PKG_CONFIG_PATH=/usr/local/lib/aarch64-linux-gnu/pkgconfig
 colcon build --event-handlers console_direct+
