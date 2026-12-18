@@ -92,7 +92,7 @@ class CameraWeb(Node):
     def status_text(self):
         now = time.monotonic()
         if self.error is None or now - self.error_time > 1.0:
-            return 'NO LANE DETECTOR (is ./robot.sh running with the camera?)'
+            return 'NO LANE DETECTOR  (camera or robot.sh not running?)'
         if not math.isfinite(self.error):
             return 'LANE LOST'
         text = f'err {self.error:+.2f}'
