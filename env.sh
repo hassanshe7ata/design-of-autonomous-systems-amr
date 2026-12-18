@@ -25,13 +25,13 @@ fi
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-32}
 
 source /opt/ros/jazzy/setup.bash
-# Pi: camera_ros built against the Raspberry Pi libcamera (docs/COMMANDS.md)
-if [ -f "$HOME/camera_ws/install/setup.bash" ]; then
-  source "$HOME/camera_ws/install/setup.bash"
-fi
 if [ -f "$_WS/install/setup.bash" ]; then
   source "$_WS/install/setup.bash"
 else
   echo "[env.sh] workspace not built yet: run ./build.sh"
+fi
+# Pi: camera_ros built against the Raspberry Pi libcamera (docs/COMMANDS.md)
+if [ -f "$HOME/camera_ws/install/local_setup.bash" ]; then
+  source "$HOME/camera_ws/install/local_setup.bash"
 fi
 unset _WS
