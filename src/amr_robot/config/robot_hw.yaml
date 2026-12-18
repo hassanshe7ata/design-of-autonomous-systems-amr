@@ -20,11 +20,11 @@ md02_driver:
     # Wheels in the order FL FR BL BR.  wheel_channels: board channel (M1..M4)
     # of each wheel.  motor_signs: sign that turns that wheel forward;
     # encoder_signs: sign that makes its count grow forward.
-    # Measured 2026-12-18 (wheels off the ground): M1..M4 = FL FR BL BR,
-    # negative value = forward on every wheel.
+    # Measured 2026-12-18: M1..M4 = FL FR BL BR, positive value = forward on
+    # every wheel (with -1 all wheels turned backward on key w).
     wheel_channels: [1, 2, 3, 4]
-    motor_signs: [-1, -1, -1, -1]
-    encoder_signs: [-1, -1, -1, -1]
+    motor_signs: [1, 1, 1, 1]
+    encoder_signs: [1, 1, 1, 1]
     rate: 50.0                # Hz, command + odometry
 
 mpu6050_driver:
