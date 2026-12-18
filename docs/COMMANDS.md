@@ -75,7 +75,8 @@ ros2 run amr_robot evaluate_run.py --ros-args -p duration:=30.0
 ## Watch the camera
 
 ```bash
-./camera.sh         # annotated lane-detector image
+./camera.sh         # annotated lane image in a browser: http://<robot-ip>:8080, lane status in the terminal
+./camera.sh /amr/camera   # raw camera;  ./camera.sh gui = rqt_image_view window
 ```
 
 ## Manual keyboard driving

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Show a camera image: ./camera.sh [topic]
-#   default /amr/camera_debug  (annotated lane-detector image)
-#   ./camera.sh /amr/camera    (raw camera)
-# Needs the sim or ./robot.sh running, and a desktop (Pi: its own screen or
-# Remmina/VNC, not a plain SSH shell).
+# Camera view.  Needs the sim or ./robot.sh running.
+#   ./camera.sh [topic]       browser view: open http://<robot-ip>:8080 on the
+#                             laptop; lane status printed in this terminal
+#                             (works over plain SSH)
+#   ./camera.sh gui [topic]   rqt_image_view window (needs a desktop)
+# topic: /amr/camera_debug (default, annotated lane image) or /amr/camera (raw)
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
-TOPIC=${1:-/amr/camera_debug}
 
-if ! ros2 topic list 2>/dev/null | grep -qx "$TOPIC"; then
-    echo "Topic $TOPIC does not exist. Start ./robot.sh drive (or the sim) first."
-    echo "Camera topics now:"; ros2 topic list 2>/dev/null | grep -i camera || echo "  (none)"
-    exit 1
+if [ "$1" = gui ]; then
+    TOPIC=${2:-/amr/camera_debug}
+    export LIBGL_ALWAYS_SOFTWARE=1
+    [ -n "$WAYLAND_DISPLAY" ] && export QT_QPA_PLATFORM=xcb
+    exec ros2 run rqt_image_view rqt_image_view "$TOPIC" \
+        2> >(grep -v -e QSocketNotifier -e libEGL -e MESA -e requestActivate >&2)
 fi
 
-# Software rendering: no GPU permission warnings, works over Remmina/VNC.
-export LIBGL_ALWAYS_SOFTWARE=1
-[ -n "$WAYLAND_DISPLAY" ] && export QT_QPA_PLATFORM=xcb
-exec ros2 run rqt_image_view rqt_image_view "$TOPIC" 2> >(grep -v -e QSocketNotifier -e libEGL -e MESA -e requestActivate >&2)
+TOPIC=${1:-/amr/camera_debug}
+exec ros2 run amr_robot camera_web.py --ros-args -p topic:="$TOPIC" -p port:="${PORT:-8080}"

@@ -12,6 +12,7 @@ install(
 install(
   PROGRAMS
     scripts/lane_detector.py
+    scripts/camera_web.py
     scripts/pure_pursuit_controller.py
     scripts/imu_noise.py
     scripts/state_estimator.py
