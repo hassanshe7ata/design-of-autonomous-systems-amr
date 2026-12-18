@@ -119,7 +119,8 @@ def setup(context):
             actions.append(node('pure_pursuit_controller.py', tuning, camera_yaml,
                                 hardware, {'error_topic': error_topic,
                                            'wait_for_go': flag('wait_for_go'),
-                                           'forward_speed': float(arg('forward_speed'))}))
+                                           'forward_speed': float(arg('forward_speed')),
+                                           'finish_distance': float(arg('finish_distance'))}))
 
     # --- supervisor (localhost only: open it through an SSH tunnel) --------
     if flag('supervisor'):
@@ -163,6 +164,8 @@ def generate_launch_description():
                               description='Missions: hold still until /amr/go (robot.sh console)'),
         DeclareLaunchArgument('tuning', default_value='robust',
                               description='config/tuning_<name>.yaml'),
+        DeclareLaunchArgument('finish_distance', default_value='10.44',
+                              description='m of odometry, then stop (course: 10.44)'),
         DeclareLaunchArgument('forward_speed', default_value='0.3',
                               description='Cruise speed [m/s] (sim tuning: 0.8); '
                                           'raise step by step, SIM2REAL.md section 4'),
