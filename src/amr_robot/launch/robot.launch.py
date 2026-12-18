@@ -49,7 +49,10 @@ def setup(context):
     share = get_package_share_directory('amr_robot')
     config = os.path.join(share, 'config')
     hardware = os.path.join(config, 'robot_hw.yaml')
-    camera_yaml = os.path.join(config, 'camera_robot.yaml')  # sim: camera.yaml
+    # field: config/camera.yaml (same camera pose and black tape as the sim)
+    # home:  config/camera_home.yaml (green tape test at home)
+    camera_yaml = os.path.join(config, {'field': 'camera.yaml'}.get(
+        arg('camera_config'), f'camera_{arg("camera_config")}.yaml'))
     tuning = os.path.join(config, f'tuning_{arg("tuning")}.yaml')
 
     def node(executable, *parameters, **kwargs):
@@ -145,6 +148,9 @@ def generate_launch_description():
         DeclareLaunchArgument('camera', default_value='libcamera',
                               description='libcamera | v4l2 | none'),
         DeclareLaunchArgument('ultrasonic', default_value='true'),
+        DeclareLaunchArgument('camera_config', default_value='field',
+                              description='field (config/camera.yaml, black tape) '
+                                          'or home (config/camera_home.yaml, green tape)'),
         DeclareLaunchArgument('camera_sensor_mode', default_value='1296:972',
                               description='libcamera sensor mode "width:height" (OV5647: '
                                           '1296:972 full view; 640:480 failed on our module)'),

@@ -9,6 +9,8 @@
 # Extra arguments go to launch/robot.launch.py, for example
 #   ./robot.sh drive camera:=none imu:=false ultrasonic:=false   motors only
 # MAX_SPEED=0.5 ./robot.sh drive    keyboard speed limit [m/s] (default 0.3)
+#   ./robot.sh drive camera_config:=home   home test: green tape, config/camera_home.yaml
+#                                          (default field = config/camera.yaml, black tape)
 # Launch output: log/robot_launch.log.  Field runs: start inside tmux, so a
 # dropped SSH connection does not end the run.  The motors are set to zero
 # whenever this script ends.

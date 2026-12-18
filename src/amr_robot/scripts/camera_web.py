@@ -10,6 +10,12 @@ only subscribed while a browser is watching, so the lane detector draws
 nothing extra when nobody looks.  The terminal prints the lane result twice a
 second whether a browser is open or not (works over plain SSH).
 
+Vibration check: every second the terminal also prints, over the last 2 s,
+the detection rate and the jitter (standard deviation and peak-to-peak) of
+the lane center and heading, with the robot speed.  Compare standing still
+with driving straight along the lane: the difference is what the wheel
+vibration adds.
+
 Annotated image legend:
     white vertical line   image center (robot heading)
     blue  dots            pixels of the tapes the detector accepted
@@ -26,13 +32,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import cv2
 import numpy as np
 import rclpy
+from collections import deque
+
 from geometry_msgs.msg import Vector3Stamped
+from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
 from std_msgs.msg import Float32
 
 MAX_FPS = 10.0
+STATS_WINDOW = 2.0   # s
 
 
 class CameraWeb(Node):
@@ -51,17 +61,48 @@ class CameraWeb(Node):
         self.error_time = 0.0
         self.pose = None
         self.pose_time = 0.0
+        # vibration check: last STATS_WINDOW seconds of detector output
+        self.errors = deque()        # (time, error)
+        self.poses = deque()         # (time, center, heading)
+        self.speed = 0.0
         self.create_subscription(Float32, '/amr/lane_error', self.on_error, 10)
         self.create_subscription(Vector3Stamped, '/amr/lane_pose', self.on_pose, 10)
+        self.create_subscription(Odometry, '/amr/diff_drive_base_controller/odom',
+                                 self.on_odom, 10)
         self.create_timer(0.2, self.manage_subscription)
-        self.create_timer(0.5, self.print_status)
+        self.create_timer(1.0, self.print_status)
 
     # --- ROS side -----------------------------------------------------------
     def on_error(self, msg):
         self.error, self.error_time = msg.data, time.monotonic()
+        self.errors.append((self.error_time, msg.data))
 
     def on_pose(self, msg):
         self.pose, self.pose_time = msg.vector, time.monotonic()
+        self.poses.append((self.pose_time, msg.vector.x, msg.vector.y))
+
+    def on_odom(self, msg):
+        self.speed = msg.twist.twist.linear.x
+
+    def stats_text(self):
+        """Detection rate and jitter over the last STATS_WINDOW seconds."""
+        old = time.monotonic() - STATS_WINDOW
+        for q in (self.errors, self.poses):
+            while q and q[0][0] < old:
+                q.popleft()
+        if not self.errors:
+            return ''
+        n = len(self.errors)
+        lost = sum(not math.isfinite(e) for _, e in self.errors)
+        text = (f'{n / STATS_WINDOW:4.1f} fps  detected {100 * len(self.poses) / n:3.0f}%'
+                f'  lost {100 * lost / n:3.0f}%')
+        if len(self.poses) >= 3:
+            c = np.array([p[1] for p in self.poses]) * 100
+            h = np.degrees([p[2] for p in self.poses])
+            text += (f'  jitter: center sd {c.std():.1f} cm'
+                     f' (p-p {np.ptp(c):.1f})  heading sd {h.std():.1f} deg'
+                     f' (p-p {np.ptp(h):.1f})')
+        return text + f'  | speed {self.speed:+.2f} m/s'
 
     def manage_subscription(self):
         """Subscribe to the image only while a browser is connected."""
@@ -109,6 +150,9 @@ class CameraWeb(Node):
         extra = f'  [browser: {self.images} img]' if self.viewers else ''
         self.images = 0
         print(self.status_text() + extra, flush=True)
+        stats = self.stats_text()
+        if stats:
+            print('   ' + stats, flush=True)
 
     def on_image(self, msg):
         self.images += 1

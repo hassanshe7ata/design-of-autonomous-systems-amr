@@ -1,12 +1,12 @@
-# Real robot camera and tape (robot.launch.py).  The simulation keeps
-# config/camera.yaml.  Read by lane_detector, state_estimator and
-# pure_pursuit_controller.  Edits take effect at the next ./robot.sh start
-# (no rebuild).
+# HOME TEST ONLY: green tape on marble, temporary camera mount.
+#   ./robot.sh drive camera_config:=home
+# The field uses config/camera.yaml (black tape, sim camera pose), the
+# default.  Edits take effect at the next ./robot.sh start (no rebuild).
 /**:
   ros__parameters:
     camera_hfov: 0.934     # rad, Pi Camera v1.3 (53.5 deg), 1296x972 mode
-    camera_x: 0.12         # m, lens ahead of the robot centre   (MEASURE)
-    camera_z: 0.30         # m, lens above the floor             (MEASURE)
+    camera_x: 0.12         # m, lens ahead of the robot centre
+    camera_z: 0.30         # m, lens above the floor
     camera_pitch: 0.67     # rad, tilted down; 0.67 makes the two tapes
                            # parallel on the floor (first floor image, 2026-12-18)
     # Tape: green on light marble.  A pixel is tape if G - max(R, B) is above
