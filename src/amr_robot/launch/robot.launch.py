@@ -70,12 +70,16 @@ def setup(context):
     camera = arg('camera')
     width, height = 640, 480                # lane detector and controller assume 640 px
     if camera == 'libcamera' and have('camera_ros'):
-        # Pi Camera v1.3 through libcamera; RGB888 is published as bgr8
+        # Pi Camera v1.3 through libcamera; RGB888 is published as bgr8.
+        # Sensor in its full-view 1296x972 mode, scaled to 640x480 by the
+        # ISP: the 640x480 sensor mode never delivered a frame on our module
+        # ("Failed to start streaming: Connection timed out").
         actions.append(Node(
             package='camera_ros', executable='camera_node', name='pi_camera',
             namespace='amr', output='screen',
             parameters=[REAL_TIME, {'width': width, 'height': height,
-                                    'format': 'RGB888'}],
+                                    'format': 'RGB888', 'camera': 0,
+                                    'sensor_mode': arg('camera_sensor_mode')}],
             remappings=[('~/image_raw', '/amr/camera')]))
     elif camera == 'v4l2' and have('v4l2_camera'):
         actions.append(Node(
@@ -141,6 +145,9 @@ def generate_launch_description():
         DeclareLaunchArgument('camera', default_value='libcamera',
                               description='libcamera | v4l2 | none'),
         DeclareLaunchArgument('ultrasonic', default_value='true'),
+        DeclareLaunchArgument('camera_sensor_mode', default_value='1296:972',
+                              description='libcamera sensor mode "width:height" (OV5647: '
+                                          '1296:972 full view; 640:480 failed on our module)'),
         DeclareLaunchArgument('estimator', default_value='true',
                               description='Kalman filter (needs camera and IMU)'),
         DeclareLaunchArgument('supervisor', default_value='false',
