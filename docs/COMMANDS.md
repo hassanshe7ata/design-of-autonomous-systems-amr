@@ -166,6 +166,41 @@ a tunnel and open http://localhost:8000 on the laptop:
 ssh -L 8000:localhost:8000 -L 9090:localhost:9090 <user>@<pi>
 ```
 
+### Pi Camera on Ubuntu (once per Pi)
+
+Ubuntu's libcamera has no Raspberry Pi support (`cam -l` lists nothing, `No
+IPA found`), and `ros-jazzy-camera-ros` uses it. Build the Raspberry Pi
+libcamera, then camera_ros against it in `~/camera_ws` (env.sh sources it).
+`/boot/firmware/config.txt`: `camera_auto_detect=0` and `dtoverlay=ov5647`
+(Pi Camera v1.3). Check first that the kernel sees the sensor:
+`dmesg | grep -i ov5647`.
+
+```bash
+# 1. Raspberry Pi libcamera -> /usr/local (about 20 min on a Pi 4)
+sudo apt install -y git meson ninja-build pkg-config cmake libyaml-dev \
+  python3-yaml python3-ply python3-jinja2 libgnutls28-dev openssl libdw-dev \
+  libudev-dev libevent-dev
+git clone https://github.com/raspberrypi/libcamera.git ~/libcamera
+cd ~/libcamera
+meson setup build --buildtype=release -Dpipelines=rpi/vc4 -Dipas=rpi/vc4 \
+  -Dv4l2=true -Dgstreamer=disabled -Dtest=false -Dlc-compliance=disabled \
+  -Dcam=enabled -Dqcam=disabled -Ddocumentation=disabled -Dpycamera=disabled
+ninja -C build -j2
+sudo ninja -C build install && sudo ldconfig
+cam -l                                  # now lists the ov5647
+
+# 2. camera_ros against it
+sudo apt remove -y ros-jazzy-camera-ros
+mkdir -p ~/camera_ws/src && cd ~/camera_ws
+git clone https://github.com/christianrauch/camera_ros.git src/camera_ros
+source /opt/ros/jazzy/setup.bash
+rosdep install -y --from-paths src --ignore-src --skip-keys=libcamera
+export PKG_CONFIG_PATH=/usr/local/lib/aarch64-linux-gnu/pkgconfig
+colcon build --event-handlers console_direct+
+```
+
+Then a new terminal (`source env.sh`) and `./robot.sh drive ultrasonic:=false`.
+
 ### First tests, one device at a time (drive mode)
 
 Before: I2C enabled, user in the `i2c` group (and `gpio` for the
