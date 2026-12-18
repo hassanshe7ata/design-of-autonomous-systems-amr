@@ -19,3 +19,8 @@
     brightness_threshold: 60   # only used with brightness_ratio: 0
     # green tape instead: tape_color: green, green_margin: 20
     green_margin: 20
+    # Two-tape check, looser than the field (camera pose not calibrated at
+    # home).  Field/sim: 0.08 m and 0.2 rad.  The debug image says when a
+    # pair is rejected and by how much.
+    spacing_tol: 0.12      # m, allowed error of the 0.45 m tape spacing
+    angle_tol: 0.35        # rad, allowed angle between the two tapes

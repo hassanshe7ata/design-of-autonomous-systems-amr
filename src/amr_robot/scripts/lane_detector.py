@@ -75,6 +75,11 @@ TRACK_GATE = 0.18           # m, two-lane: largest believable jump per update
 REACQUIRE_FRAMES = 30       # two-lane: after this long lost, take the nearest
 
 
+def area_big(stat):
+    """Count a short blob only if it is big enough to matter (not speckle)."""
+    return int(stat[cv2.CC_STAT_AREA] >= 300)
+
+
 class LaneDetector(Node):
     def __init__(self):
         super().__init__('lane_detector')
@@ -93,6 +98,11 @@ class LaneDetector(Node):
         self.brightness_ratio = self.declare_parameter('brightness_ratio', 0.0).value
         self.floor_level = float('nan')
         self.mask = None
+        self.why = ''                # why the last frame found no lane
+        self.rejects = {}
+        # pair check (defaults = sim-validated values)
+        self.spacing_tol = self.declare_parameter('spacing_tol', SPACING_TOL).value
+        self.angle_tol = self.declare_parameter('angle_tol', ANGLE_TOL).value
         self.tape_color = self.declare_parameter('tape_color', 'black').value
         self.green_margin = self.declare_parameter('green_margin', 20).value
         self.two_lane = self.declare_parameter('two_lane', False).value
@@ -146,7 +156,9 @@ class LaneDetector(Node):
             # relative to the floor: the median of the searched area is floor
             # (the tapes cover a small part), so light and exposure changes
             # move the threshold with them
-            self.floor_level = float(np.median(value[::4, ::4]))
+            floor = float(np.median(value[::4, ::4]))
+            self.floor_level = (floor if not math.isfinite(self.floor_level)
+                                else self.floor_level + 0.2 * (floor - self.floor_level))
             self.threshold = int(np.clip(self.brightness_ratio * self.floor_level,
                                          15, 220))
         return value < self.threshold
@@ -162,6 +174,7 @@ class LaneDetector(Node):
                 '(docs/SIM2REAL.md 3.7)',
                 throttle_duration_sec=5.0)
         lines = []
+        self.rejects = {'short': 0, 'wide': 0, 'bent': 0}
         for label in np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] >= 30) + 1:
             # pixels of this blob, searched only inside its bounding box
             x0, y0, w, h = stats[label, :4]
@@ -187,11 +200,16 @@ class LaneDetector(Node):
             if ok.any():
                 ok &= width > 0.7 * np.median(width[ok])
             x, y, urows, center, width = x[ok], y[ok], urows[ok], center[ok], width[ok]
-            if x.size < 8 or np.ptp(x) < MIN_LENGTH or np.median(width) > MAX_WIDTH:
+            if x.size < 8 or np.ptp(x) < MIN_LENGTH:
+                self.rejects['short'] += area_big(stats[label])
+                continue
+            if np.median(width) > MAX_WIDTH:
+                self.rejects['wide'] += 1
                 continue
             b, a = np.polyfit(x, y, 1)
             residual = np.sqrt(np.mean((y - a - b * x) ** 2)) / math.hypot(1.0, b)
             if residual > MAX_RESIDUAL:
+                self.rejects['bent'] += 1
                 continue
             lines.append((float(a), float(b), float(np.ptp(x)), urows, center))
         return lines
@@ -200,18 +218,30 @@ class LaneDetector(Node):
         """(center Y at the lookahead distance, slope, tapes used), or None."""
         ys = [a + b * self.lookahead for a, b, *_ in lines]
         pairs = []
+        self.why = (f'{len(lines)} tape lines; rejected blobs: '
+                    + ', '.join(f'{n} {k}' for k, n in self.rejects.items() if n)
+                    if len(lines) < 2 else '')
         for i in range(len(lines)):
             for j in range(i + 1, len(lines)):
                 h1, h2 = math.atan(lines[i][1]), math.atan(lines[j][1])
-                if abs(h1 - h2) > ANGLE_TOL:
-                    continue
                 spacing = abs(ys[i] - ys[j]) * math.cos(0.5 * (h1 + h2))
-                if abs(spacing - TAPE_SPACING) <= SPACING_TOL:
+                if abs(h1 - h2) > self.angle_tol:
+                    continue
+                if abs(spacing - TAPE_SPACING) <= self.spacing_tol:
                     pairs.append((abs(spacing - TAPE_SPACING),
                                   0.5 * (ys[i] + ys[j]),
                                   0.5 * (lines[i][1] + lines[j][1])))
         if pairs:
+            self.why = ''
             return (*min(pairs)[1:], 2)
+        if len(lines) >= 2:      # explain with the two longest lines
+            (a1, b1, *_), (a2, b2, *_) = sorted(lines, key=lambda l: -l[2])[:2]
+            h1, h2 = math.atan(b1), math.atan(b2)
+            spacing = abs(a1 - a2 + (b1 - b2) * self.lookahead) * math.cos(0.5 * (h1 + h2))
+            self.why = (f'pair rejected: spacing {spacing:.2f} m '
+                        f'(want {TAPE_SPACING}+-{self.spacing_tol}), angle '
+                        f'{math.degrees(abs(h1 - h2)):.0f} deg '
+                        f'(max {math.degrees(self.angle_tol):.0f})')
         if self.prev_center is None or not lines:
             return None      # a single tape is ambiguous without history
         a, b, *_ = max(lines, key=lambda line: line[2])
@@ -232,11 +262,11 @@ class LaneDetector(Node):
         for i in range(len(lines)):
             for j in range(i + 1, len(lines)):
                 h1, h2 = math.atan(lines[i][1]), math.atan(lines[j][1])
-                if abs(h1 - h2) > ANGLE_TOL:
+                if abs(h1 - h2) > self.angle_tol:
                     continue
                 heading = 0.5 * (h1 + h2)
                 spacing = abs(ys[i] - ys[j]) * math.cos(heading)
-                if abs(spacing - TAPE_SPACING) > SPACING_TOL:
+                if abs(spacing - TAPE_SPACING) > self.spacing_tol:
                     continue
                 mid = 0.5 * (ys[i] + ys[j])
                 for lane in (0, 1):     # is this pair the right or left lane?
@@ -268,7 +298,7 @@ class LaneDetector(Node):
         for k in (0, 1):                # learn the spacing
             if k in tapes and k + 1 in tapes:
                 width = (tapes[k + 1] - tapes[k]) / scale
-                if abs(width - TAPE_SPACING) <= SPACING_TOL:
+                if abs(width - TAPE_SPACING) <= self.spacing_tol:
                     self.spacing += 0.1 * (width - self.spacing)
 
         centers, used = [], []
@@ -350,9 +380,14 @@ class LaneDetector(Node):
         if self.tape_color == 'green':
             info = f'green_margin {self.green_margin}'
         else:
-            info = f'threshold {self.threshold}  floor {self.floor_level:.0f}'
-        cv2.putText(dbg, f'{info}  tapes {len(lines)}', (210, 15),
+            info = (f'threshold {self.threshold}'
+                    + (f'  floor {self.floor_level:.0f}' if self.brightness_ratio > 0
+                       else ' (fixed)'))
+        cv2.putText(dbg, f'{info}  lines {len(lines)}', (210, 15),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 255, 255), 1, cv2.LINE_AA)
+        if self.why:
+            cv2.putText(dbg, self.why, (5, 38), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.45, (0, 255, 255), 1, cv2.LINE_AA)
         out = Image()
         out.header = msg.header
         out.height, out.width = msg.height, msg.width
