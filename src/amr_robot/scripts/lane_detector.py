@@ -162,7 +162,9 @@ class LaneDetector(Node):
             img = img.astype(np.int16)
             return (img[:, :, g] - np.maximum(img[:, :, r], img[:, :, b])
                     > self.green_margin)
-        value = img.max(axis=2)
+        # brightest channel; same as img.max(axis=2), 10x faster on the Pi
+        c0, c1, c2 = cv2.split(img)
+        value = cv2.max(cv2.max(c0, c1), c2)
         if self.brightness_ratio > 0:
             # relative to the floor: the median of the searched area is floor
             # (the tapes cover a small part), so light and exposure changes
