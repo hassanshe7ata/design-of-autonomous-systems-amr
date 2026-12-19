@@ -3,27 +3,28 @@
 
 Run with ./robot.sh calibrate (drivers without the keyboard).  Out and back:
 
-  1. Put the robot's CENTRE (halfway between the axles) on a start mark A,
-     with 5 m free ahead, press Enter.  It drives straight `DISTANCE` m by
-     odometry, holding its heading with the wheel encoders, and stops.
-     (Not the gyro: its zero shifts when the robot moves.  On 2026-12-19
-     that bent a 4.5 m run 23 cm to the right; the encoders saw it.)
-  2. Mark the floor under its centre (B), measure A to B.
+  1. Put the robot's CENTRE (halfway between the axles) on a floor mark A,
+     pointing along a straight reference line, 5 m free ahead, press Enter.
+     It drives `DISTANCE` m by odometry, holding its heading with the gyro,
+     and stops at B.
+  2. Measure where the centre stopped: along the line from A, and sideways.
   3. Enter: it turns 180 deg left on the spot (by the gyro) and drives
-     `DISTANCE` m back towards A.
-  4. Measure where its centre stopped relative to A: short of / past it, and
-     left / right of the line A-B.
-  5. Enter: it turns 180 deg right, so it faces the start direction again.
+     `DISTANCE` m back towards A.  Measure the same two distances.
+  4. Enter: it turns 180 deg right, so it faces the start direction again.
 
-What each measurement gives:
-  - A to B and the way back: two values of wheel_radius.  (The stop near A
-    alone says nothing about it: an error cancels out and back.)
-      new wheel_radius = old * measured distance / odometry distance
-  - the sideways miss at A: the angle really turned.  1 deg of error is 8 cm
-    after 4.5 m, so this checks the gyro without measuring an angle.
-      new gyro_scale = old * true angle / gyro angle
-  - both turns, gyro (corrected) against odometry (corrected radius):
-      new effective_track = old * odometry angle / true angle
+Sideways is always + = left, - = right, seen from A along the line.
+
+What comes out:
+  - wheel_radius, from each way: old * measured / odometry distance.
+  - side slip: the robot slides sideways while its body points straight
+    (uneven roller contact).  Seen at B; includes the aiming error at A.
+  - yaw slip: how much the body turns per metre while the encoders say
+    straight.  Encoders cannot see either slip, so the heading is held with
+    the gyro (checked 2026-12-19: with encoder heading the body turned 6 deg
+    in 4.5 m).
+  - gyro_scale: the angle between the two ways on the floor / by the gyro.
+    Aiming error and side slip cancel.  1 deg is 8 cm at A.
+  - effective_track: old * odometry angle / true angle, from both turns.
 Results: config/robot_hw.yaml, and WHEEL_RADIUS / EFFECTIVE_TRACK in
 scripts/pure_pursuit_controller.py.  Log: log/floor_calibration.txt.
 The robot must stand still at the start of ./robot.sh (gyro bias).
@@ -120,41 +121,45 @@ class FloorCalibration(Node):
         self.pub.publish(msg)
 
     def straight(self, goal, speed):
-        """Drive `goal` m by odometry, heading held with the wheel encoders.
+        """Drive `goal` m by odometry, heading held with the gyro.
 
         Returns (distance, direction of the line from start to end, heading at
-        the end, gyro drift while driving [rad/s]); angles by odometry,
-        relative to the heading at the start.
+        the end, heading change by the encoders); angles relative to the start
+        heading, by gyro without its drift (except the last).  Relative, so the
+        drift while the user measures between two runs does not count.
         """
         drift = self.measure_drift()
         with self.lock:
-            (x0, y0), yaw0, odom0, gyro0 = self.pos, self.odom_yaw, self.odom, self.gyro
-        c, s = math.cos(yaw0), math.sin(yaw0)
+            last, gyro0, odom0 = self.pos, self.gyro, self.odom
         start = time.monotonic()
+        x = y = 0.0                     # path in the frame of the start heading
 
-        def moved():
+        def update():
+            nonlocal last, x, y
             with self.lock:
-                dx, dy, heading = self.pos[0] - x0, self.pos[1] - y0, self.odom - odom0
-            return c * dx + s * dy, -s * dx + c * dy, heading
+                pos, gyro = self.pos, self.gyro
+            heading = gyro - gyro0 - drift * (time.monotonic() - start)
+            step = math.hypot(pos[0] - last[0], pos[1] - last[1])
+            last = pos
+            x += step * math.cos(heading)
+            y += step * math.sin(heading)
+            return heading
 
         limit = 3.0 * goal / speed + 10.0
-        while True:
-            along, _, heading = moved()
-            if along >= goal:
-                break
+        while x < goal:
             if time.monotonic() - start > limit or not self.alive():
                 self.stop()
                 raise RuntimeError('straight run aborted: timeout or IMU/odometry lost')
-            turn = max(-HEADING_LIMIT, min(HEADING_LIMIT, -HEADING_GAIN * heading))
-            self.command(turn, speed if goal - along > 0.3 else min(speed, 0.1))
+            turn = max(-HEADING_LIMIT, min(HEADING_LIMIT, -HEADING_GAIN * update()))
+            self.command(turn, speed if goal - x > 0.3 else min(speed, 0.1))
             time.sleep(1.0 / RATE)
         end = time.monotonic()
         while time.monotonic() - end < SETTLE:
+            update()
             self.command(0.0)
             time.sleep(1.0 / RATE)
-        x, y, heading = moved()
-        shift = (self.angles()[0] - gyro0 - heading) / (time.monotonic() - start) - drift
-        return math.hypot(x, y), math.atan2(y, x), heading, shift
+        heading = update()
+        return math.hypot(x, y), math.atan2(y, x), heading, self.angles()[1] - odom0
 
     def measure_drift(self):
         """Gyro drift [rad/s] while standing still, subtracted from each run."""
@@ -246,27 +251,31 @@ def main():
     try:
         while not node.alive():
             time.sleep(0.2)
-        wait_enter(f'1. OUT: robot centre on mark A, {distance + 0.5:g} m free ahead')
-        out, out_dir, out_end, shift = node.straight(distance, straight_speed)
-        report(f'OUT: odometry {out * 100:.1f} cm, sideways {out * math.sin(out_dir) * 100:+.1f} cm, '
-               f'gyro zero shift while driving {math.degrees(shift):+.2f} deg/s')
-        print('  Mark the floor under the robot centre: B.')
-        ab = ask_number('  Distance A to B in cm (Enter = skip): ')
+        def where(name):
+            """Measured centre (along, left) from A in m, or None."""
+            along = ask_number(f'  {name}: along the line from A in cm '
+                               '(- = behind A; Enter = skip): ')
+            if along is None:
+                return None
+            left = ask_number(f'  {name}: sideways from the line in cm '
+                              '(+ = left, - = right, seen from A; Enter = 0): ')
+            return along / 100.0, (left or 0.0) / 100.0
+
+        wait_enter(f'1. OUT: robot centre on mark A, along the line, {distance + 0.5:g} m '
+                   'free ahead')
+        out, out_dir, out_end, out_odom = node.straight(distance, straight_speed)
+        report(f'OUT: odometry {out * 100:.1f} cm, heading by gyro '
+               f'{math.degrees(out_end):+.1f} deg, by encoders {math.degrees(out_odom):+.1f} deg')
+        b = where('Stop B')
 
         wait_enter('2. TURN LEFT AND BACK: 0.3 m free around the robot')
         gyro_l, odom_l, _ = node.turn(1, math.pi, speed)
-        back, back_dir, _, _ = node.straight(distance, straight_speed)
+        back, back_dir, back_end, back_odom = node.straight(distance, straight_speed)
         report(f'LEFT: gyro {math.degrees(gyro_l):.1f} deg, odometry '
                f'{math.degrees(odom_l):.1f} deg')
-        report(f'BACK: odometry {back * 100:.1f} cm')
-        short = side = None
-        if ab is not None:
-            print('  Look from A towards B:')
-            short = ask_number('  Centre stopped how far from A in cm, along the line '
-                               '(+ = before reaching A, - = past A; Enter = skip): ')
-        if short is not None:
-            side = ask_number('  Sideways from the line A-B in cm '
-                              '(+ = left, - = right, seen from A to B; Enter = skip): ')
+        report(f'BACK: odometry {back * 100:.1f} cm, heading by gyro '
+               f'{math.degrees(back_end):+.1f} deg, by encoders {math.degrees(back_odom):+.1f} deg')
+        c = where('Stop near A') if b is not None else None
 
         wait_enter('3. TURN RIGHT: 0.3 m free around the robot')
         gyro_r, odom_r, _ = node.turn(-1, math.pi, speed)
@@ -275,23 +284,37 @@ def main():
 
         summary = []
         ratio = gyro_ratio = 1.0
-        if ab is not None:
-            report(f'measured: A-B {ab:.1f} cm, short of A {short} cm, side {side} cm')
-            ratios = [ab / 100.0 / out]
-            if short is not None:
-                ratios.append(math.hypot(ab - short, side or 0.0) / 100.0 / back)
+        if b is not None:
+            report('measured [cm]: B ' + ', '.join(f'{v * 100:+.1f}' for v in b)
+                   + ('' if c is None else
+                      '; near A ' + ', '.join(f'{v * 100:+.1f}' for v in c)))
+            ratios = [math.hypot(*b) / out]
+            if c is not None and c[0] > b[0] - 0.5 * back:
+                summary.append('the stop near A does not fit the way back: check the '
+                               'numbers and signs; not used')
+                c = None
+            if c is not None:
+                way = (c[0] - b[0], c[1] - b[1])
+                ratios.append(math.hypot(*way) / back)
+                # angle on the floor from the way out to the way back (near pi)
+                true = (math.atan2(way[1], way[0]) - math.atan2(b[1], b[0])) % (2.0 * math.pi)
+                gyro_ratio = true / (out_end - out_dir + gyro_l + back_dir)
             ratio = sum(ratios) / len(ratios)
             summary.append(f'wheel_radius: {radius * ratio:.4f} m (now {radius}; '
                            + ', '.join(f'{n} {radius * r:.4f}'
                                        for n, r in zip(('out', 'back'), ratios)) + ')')
             if max(ratios) - min(ratios) > 0.02:
                 summary.append('out and back differ by more than 2 %: measure again')
-        if side is not None:
-            # direction A->B to direction of the way back: pi if it ends on the line
-            true = math.pi - math.atan2(side, ab - short)
-            gyro_ratio = true / (out_end - out_dir + gyro_l + back_dir)
-            summary.append(f'gyro_scale: {scale * gyro_ratio:.4f} (now {scale}); '
-                           'change it only if off by more than 2 %')
+            slip = math.atan2(b[1], b[0]) - out_dir
+            summary.append(f'side slip: {math.tan(slip) * 100:+.1f} cm per m, + = left '
+                           f'({math.degrees(slip):+.1f} deg; includes the aim at A)')
+            if c is not None:
+                summary.append(f'gyro_scale: {scale * gyro_ratio:.4f} (now {scale}); '
+                               'change it only if off by more than 2 %')
+        yaw_slip = [math.degrees(g * gyro_ratio - o * ratio) / (d * ratio)
+                    for g, o, d in ((out_end, out_odom, out), (back_end, back_odom, back))]
+        summary.append(f'yaw slip: {sum(yaw_slip) / 2:+.2f} deg per m, + = left '
+                       f'(out {yaw_slip[0]:+.2f}, back {yaw_slip[1]:+.2f})')
         tracks = [track * odom * ratio / (gyro * gyro_ratio)
                   for gyro, odom in ((gyro_l, odom_l), (gyro_r, odom_r))]
         summary.append(f'effective_track: {sum(tracks) / 2:.4f} m '

@@ -133,18 +133,18 @@ for this (only that it is flat).
 standing still at the start. Measure everything at the robot's centre, halfway
 between the axles.
 
-1. **Out:** centre on mark A, Enter. It drives 4.5 m by odometry at 0.3 m/s,
-   heading held with the wheel encoders (the gyro zero shifts while driving).
-   Mark the floor under its centre (B) without
-   moving the robot, and type the distance A to B.
-2. **Left turn and back:** Enter. It turns 180 deg and drives 4.5 m back. Type how
-   far before (+) or past (-) A the centre stopped, and how far left (+) or
-   right (-) of the line A-B, seen from A towards B.
+1. **Out:** centre on mark A, pointing along a straight line on the floor, Enter.
+   It drives 4.5 m by odometry at 0.3 m/s, heading held with the gyro. Type
+   where the centre stopped: along the line from A, and sideways (+ = left,
+   - = right, seen from A).
+2. **Left turn and back:** Enter. It turns 180 deg and drives 4.5 m back. Type
+   the same two distances (along is negative behind A).
 3. **Right turn:** Enter. It turns 180 deg to face the start direction again.
 
-Out and back each give a wheel radius (`old * measured / odometry`; the stop
-near A alone does not, the error cancels). The sideways miss gives the angle
-really turned (1 deg = 8 cm), so `gyro_scale`; both turns then give
+Out and back each give a wheel radius (`old * measured / odometry`). The sideways
+miss at B gives the side slip, gyro against encoders the yaw slip (both invisible
+to the encoders; seen on the real robot on 2026-12-19). The angle between the two
+ways gives `gyro_scale` (1 deg = 8 cm); both turns then give
 `effective_track`. Results are printed and appended to
 `log/floor_calibration.txt`: put `wheel_radius`, `effective_track` (and
 `gyro_scale` if off by more than 2 %) into `config/robot_hw.yaml`; also
