@@ -107,7 +107,7 @@ git pull && ./build.sh && source env.sh
 ./robot.sh mission1 [args]   # lane following
 ./robot.sh mission2 [args]   # obstacle avoidance
 ./robot.sh drive [args]      # keyboard driving (same keys as drive.sh), for tests
-./robot.sh calibrate         # floor calibration: wheel radius, turning base, gyro (SIM2REAL 3.2)
+./robot.sh calibrate         # floor calibration, 4.5 m out and back: wheel radius, turning base, gyro (SIM2REAL 3.2)
 ./robot.sh stop              # all motors to zero
 ```
 

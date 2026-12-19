@@ -3,8 +3,8 @@
 #   ./robot.sh mission1 [args]   lane following: READY -> Enter = go
 #   ./robot.sh mission2 [args]   obstacle avoidance: READY -> Enter = go
 #   ./robot.sh drive [args]      keyboard driving (w/x speed, a/d turn, s stop, q quit)
-#   ./robot.sh calibrate         wheel radius + turning base on the floor
-#                                (TURNS, SPEED, DISTANCE, STRAIGHT_SPEED; SIM2REAL 3.2)
+#   ./robot.sh calibrate         wheel radius + turning base: 4.5 m out and back
+#                                (DISTANCE, STRAIGHT_SPEED, SPEED; SIM2REAL 3.2)
 #   ./robot.sh stop              set all motors to zero
 # Extra arguments go to launch/robot.launch.py, for example
 #   ./robot.sh drive camera:=none imu:=false ultrasonic:=false   motors only

@@ -1,38 +1,34 @@
 #!/usr/bin/env python3
-"""Floor calibration (docs/SIM2REAL.md 3.2, 3.3), real robot.
+"""Floor calibration (docs/SIM2REAL.md 3.2, 3.3), real robot, in 5 m.
 
-Run with ./robot.sh calibrate (drivers without the keyboard).
+Run with ./robot.sh calibrate (drivers without the keyboard).  Out and back:
 
-First, wheel radius (the turn result depends on it):
-  1. Put the robot behind a start mark, press Enter.
-  2. It drives straight at `STRAIGHT_SPEED` until the odometry counts
-     `DISTANCE` m, slowing down at the end, and settles.
-  3. You measure the distance really driven in cm (same point on the robot
-     at start and end) and how far it drifted sideways (cm, + = left).
-  new wheel_radius = old * measured distance / odometry distance
+  1. Put the robot's CENTRE (halfway between the axles) on a start mark A,
+     with 5 m free ahead, press Enter.  It drives straight `DISTANCE` m by
+     odometry, holding its heading with the gyro, and stops.
+  2. Mark the floor under its centre (B), measure A to B.
+  3. Enter: it turns 180 deg left on the spot (by the gyro) and drives
+     `DISTANCE` m back towards A.
+  4. Measure where its centre stopped relative to A: short of / past it, and
+     left / right of the line A-B.
+  5. Enter: it turns 180 deg right, so it faces the start direction again.
 
-Then the turns, for each direction (left, then right):
-
-  1. You align the robot with a marker line on the floor and press Enter.
-     It stands still for 3 s first (gyro drift is measured and removed).
-  2. The robot turns on the spot at `speed` rad/s until the gyro has
-     counted `turns` full turns, slowing down for the last 30 degrees,
-     and settles.
-  3. You measure how far the robot's heading ended from the marker, in
-     degrees: positive = turned PAST the marker, negative = short of it
-     (Enter alone = no marker measurement, the gyro is taken as true).
-
-It prints and logs (log/floor_calibration.txt):
-  - gyro angle, odometry angle, true angle (turns x 360 + your miss)
-  - new effective_track = old * odometry angle (with the new radius) / true angle
-        -> config/robot_hw.yaml (md02_driver) and EFFECTIVE_TRACK in
-           scripts/pure_pursuit_controller.py
-  - new gyro_scale = old * true angle / gyro angle (only with a marker)
-        -> config/robot_hw.yaml (mpu6050_driver)
+What each measurement gives:
+  - A to B and the way back: two values of wheel_radius.  (The stop near A
+    alone says nothing about it: an error cancels out and back.)
+      new wheel_radius = old * measured distance / odometry distance
+  - the sideways miss at A: the angle really turned.  1 deg of error is 8 cm
+    after 4.5 m, so this checks the gyro without measuring an angle.
+      new gyro_scale = old * true angle / gyro angle
+  - both turns, gyro (corrected) against odometry (corrected radius):
+      new effective_track = old * odometry angle / true angle
+Results: config/robot_hw.yaml, and WHEEL_RADIUS / EFFECTIVE_TRACK in
+scripts/pure_pursuit_controller.py.  Log: log/floor_calibration.txt.
 The robot must stand still at the start of ./robot.sh (gyro bias).
+Ctrl+C stops the robot at any time.
 
-Environment: TURNS (default 2), SPEED (default 1.0 rad/s), DISTANCE
-(default 2.0 m), STRAIGHT_SPEED (default 0.3 m/s).
+Environment: DISTANCE (default 4.5 m), STRAIGHT_SPEED (default 0.3 m/s),
+SPEED (turning, default 1.0 rad/s).
 """
 
 import math
@@ -56,6 +52,8 @@ SLOW_SPEED = 0.3                  # rad/s
 SETTLE = 1.5                      # s standing still after the stop
 DRIFT_TIME = 3.0                  # s standing still before a run: gyro drift
 RATE = 20.0                       # Hz command rate
+HEADING_GAIN = 2.0                # rad/s per rad, straight runs
+HEADING_LIMIT = 0.3               # rad/s
 
 
 def hw_param(node_name, name):
@@ -120,33 +118,46 @@ class FloorCalibration(Node):
         self.pub.publish(msg)
 
     def straight(self, goal, speed):
-        """Drive `goal` m by odometry; return (along, sideways) m, gyro angle."""
+        """Drive `goal` m by odometry, heading held with the gyro.
+
+        Returns (distance by odometry, direction of the line from start to
+        end, heading at the end), angles by gyro relative to the heading at
+        the start and without gyro drift.  Relative, so the drift while the
+        user measures between two runs does not count.
+        """
         drift = self.measure_drift()
-        t_start = time.monotonic()
         with self.lock:
-            (x0, y0), yaw0, gyro0 = self.pos, self.odom_yaw, self.gyro
-        c, s = math.cos(yaw0), math.sin(yaw0)
-
-        def moved():
-            with self.lock:
-                dx, dy = self.pos[0] - x0, self.pos[1] - y0
-            return c * dx + s * dy, -s * dx + c * dy
-
+            last, gyro0 = self.pos, self.gyro
         start = time.monotonic()
+        x = y = along = 0.0             # path in the frame of the start heading
+
+        def update():
+            nonlocal last, x, y, along
+            with self.lock:
+                pos, gyro = self.pos, self.gyro
+            heading = gyro - gyro0 - drift * (time.monotonic() - start)
+            step = math.hypot(pos[0] - last[0], pos[1] - last[1])
+            last = pos
+            x += step * math.cos(heading)
+            y += step * math.sin(heading)
+            along = x
+            return heading
+
         limit = 3.0 * goal / speed + 10.0
-        while moved()[0] < goal:
+        while along < goal:
             if time.monotonic() - start > limit or not self.alive():
                 self.stop()
                 raise RuntimeError('straight run aborted: timeout or IMU/odometry lost')
-            left = goal - moved()[0]
-            self.command(0.0, speed if left > 0.15 else min(speed, 0.1))
+            turn = max(-HEADING_LIMIT, min(HEADING_LIMIT, -HEADING_GAIN * update()))
+            self.command(turn, speed if goal - along > 0.3 else min(speed, 0.1))
             time.sleep(1.0 / RATE)
         end = time.monotonic()
         while time.monotonic() - end < SETTLE:
+            update()
             self.command(0.0)
             time.sleep(1.0 / RATE)
-        along, side = moved()
-        return along, side, self.angles()[0] - gyro0 - drift * (time.monotonic() - t_start)
+        heading = update()
+        return math.hypot(x, y), math.atan2(y, x), heading
 
     def measure_drift(self):
         """Gyro drift [rad/s] while standing still, subtracted from each run."""
@@ -202,27 +213,17 @@ def ask_number(prompt):
             print('  a number, please')
 
 
-def ask_miss():
-    while True:
-        text = input('  Miss from the marker in degrees (+ past it, - short of it; '
-                     'Enter = none): ').strip()
-        if not text:
-            return None
-        try:
-            return float(text)
-        except ValueError:
-            print('  a number, please')
+def wait_enter(prompt):
+    input(f'\n{prompt}, hands off, then press Enter ...')
 
 
 def main():
-    turns = float(os.environ.get('TURNS', '2'))
     speed = float(os.environ.get('SPEED', '1.0'))
-    distance = float(os.environ.get('DISTANCE', '2.0'))
+    distance = float(os.environ.get('DISTANCE', '4.5'))
     straight_speed = float(os.environ.get('STRAIGHT_SPEED', '0.3'))
     track = hw_param('md02_driver', 'effective_track')
     radius = hw_param('md02_driver', 'wheel_radius')
     scale = hw_param('mpu6050_driver', 'gyro_scale')
-    goal = turns * 2.0 * math.pi
 
     rclpy.init()
     node = FloorCalibration()
@@ -231,78 +232,79 @@ def main():
     spinner = threading.Thread(target=executor.spin, daemon=True)
     spinner.start()
     lines = [time.strftime('%Y-%m-%d %H:%M:%S'),
-             f'distance {distance:g} m at {straight_speed:g} m/s, turns {turns:g} at '
+             f'{distance:g} m out and back at {straight_speed:g} m/s, turns at '
              f'{speed:g} rad/s, wheel_radius {radius}, effective_track {track}, '
              f'gyro_scale {scale}']
-    print(f'Floor calibration: {distance:g} m straight, then {turns:g} turns each way.')
+
+    def report(row):
+        print('  ' + row)
+        lines.append(row)
+
+    print(f'Floor calibration: {distance:g} m out, 180 deg left, {distance:g} m back, '
+          '180 deg right.  Ctrl+C stops the robot.')
     print(f'Current wheel_radius {radius} m, effective_track {track} m, '
           f'gyro_scale {scale}.')
+    print('Measure everything at the robot CENTRE, halfway between the axles.')
     print('Waiting for IMU and odometry ...')
     try:
         while not node.alive():
             time.sleep(0.2)
-        # 1. wheel radius
-        input(f'\nSTRAIGHT: put the robot behind a start mark with {distance + 0.5:g} m '
-              'free ahead, hands off, then press Enter ...')
-        along, side, drift = node.straight(distance, straight_speed)
-        print(f'  odometry: {along * 100:.1f} cm ahead, {side * 100:+.1f} cm sideways, '
-              f'gyro heading change {math.degrees(drift):+.1f} deg')
-        measured = ask_number('  Distance really driven in cm (Enter = skip): ')
-        sideways = ask_number('  Sideways drift in cm, + = to the left (Enter = skip): ')
-        ratio = 1.0 if measured is None else measured / 100.0 / along
-        new_radius = radius * ratio
-        row = (f'STRAIGHT: odometry {along * 100:.1f} cm, sideways {side * 100:+.1f} cm, '
-               f'gyro {math.degrees(drift):+.1f} deg')
-        if measured is not None:
-            row += f', measured {measured:.1f} cm -> wheel_radius {new_radius:.4f} m'
-        if sideways is not None:
-            row += f', measured drift {sideways:+.1f} cm'
-        print('  ' + row)
-        lines.append(row)
+        wait_enter(f'1. OUT: robot centre on mark A, {distance + 0.5:g} m free ahead')
+        out, out_dir, out_end = node.straight(distance, straight_speed)
+        report(f'OUT: odometry {out * 100:.1f} cm')
+        print('  Mark the floor under the robot centre: B.')
+        ab = ask_number('  Distance A to B in cm (Enter = skip): ')
 
-        # 2. turns (odometry angles corrected with the new radius)
-        results = []
-        for direction, name in ((1, 'LEFT (counter-clockwise)'),
-                                (-1, 'RIGHT (clockwise)')):
-            input(f'\nAlign the robot with the marker for the {name} turn, '
-                  'hands off, then press Enter ...')
-            gyro, odom, seconds = node.turn(direction, goal, speed)
-            odom *= ratio
-            miss = ask_miss()
-            true = gyro if miss is None else goal + math.radians(miss)
-            new_track = track * odom / true
-            row = (f'{name}: gyro {math.degrees(gyro):7.1f} deg, odometry '
-                   f'{math.degrees(odom):7.1f} deg, true {math.degrees(true):7.1f} deg'
-                   + ('' if miss is None else f' (miss {miss:+.1f})')
-                   + f', {seconds:.1f} s -> effective_track {new_track:.4f} m')
-            if miss is not None:
-                row += f', gyro_scale {scale * true / gyro:.4f}'
-            print('  ' + row)
-            lines.append(row)
-            results.append((gyro, odom, true, miss))
+        wait_enter('2. TURN LEFT AND BACK: 0.3 m free around the robot')
+        gyro_l, odom_l, _ = node.turn(1, math.pi, speed)
+        back, back_dir, _ = node.straight(distance, straight_speed)
+        report(f'LEFT: gyro {math.degrees(gyro_l):.1f} deg, odometry '
+               f'{math.degrees(odom_l):.1f} deg')
+        report(f'BACK: odometry {back * 100:.1f} cm')
+        short = side = None
+        if ab is not None:
+            print('  Look from A towards B:')
+            short = ask_number('  Centre stopped how far from A in cm, along the line '
+                               '(+ = before reaching A, - = past A; Enter = skip): ')
+        if short is not None:
+            side = ask_number('  Sideways from the line A-B in cm '
+                              '(+ = left, - = right, seen from A to B; Enter = skip): ')
 
-        tracks = [track * odom / true for _, odom, true, _ in results]
+        wait_enter('3. TURN RIGHT: 0.3 m free around the robot')
+        gyro_r, odom_r, _ = node.turn(-1, math.pi, speed)
+        report(f'RIGHT: gyro {math.degrees(gyro_r):.1f} deg, odometry '
+               f'{math.degrees(odom_r):.1f} deg')
+
         summary = []
-        if measured is not None:
-            summary.append(f'wheel_radius: {new_radius:.4f} m (now {radius})')
-        if sideways is not None and abs(sideways) > 0.02 * distance * 100:
-            summary.append(f'sideways drift {sideways:+.1f} cm over {distance:g} m: '
-                           'unequal motors or roller contact, fix before tuning')
-        summary += [f'effective_track: {sum(tracks) / len(tracks):.4f} m '
-                   f'(left {tracks[0]:.4f}, right {tracks[1]:.4f}; now {track})']
-        scales = [scale * true / gyro for gyro, _, true, miss in results if miss is not None]
-        if scales:
-            summary.append(f'gyro_scale: {sum(scales) / len(scales):.4f} (now {scale}); '
+        ratio = gyro_ratio = 1.0
+        if ab is not None:
+            report(f'measured: A-B {ab:.1f} cm, short of A {short} cm, side {side} cm')
+            ratios = [ab / 100.0 / out]
+            if short is not None:
+                ratios.append(math.hypot(ab - short, side or 0.0) / 100.0 / back)
+            ratio = sum(ratios) / len(ratios)
+            summary.append(f'wheel_radius: {radius * ratio:.4f} m (now {radius}; '
+                           + ', '.join(f'{n} {radius * r:.4f}'
+                                       for n, r in zip(('out', 'back'), ratios)) + ')')
+            if max(ratios) - min(ratios) > 0.02:
+                summary.append('out and back differ by more than 2 %: measure again')
+        if side is not None:
+            # direction A->B to direction of the way back: pi if it ends on the line
+            true = math.pi - math.atan2(side, ab - short)
+            gyro_ratio = true / (out_end - out_dir + gyro_l + back_dir)
+            summary.append(f'gyro_scale: {scale * gyro_ratio:.4f} (now {scale}); '
                            'change it only if off by more than 2 %')
-        print('\nResult (put into config/robot_hw.yaml; wheel_radius and effective_track '
-              'also into WHEEL_RADIUS / EFFECTIVE_TRACK in pure_pursuit_controller.py):')
+        tracks = [track * odom * ratio / (gyro * gyro_ratio)
+                  for gyro, odom in ((gyro_l, odom_l), (gyro_r, odom_r))]
+        summary.append(f'effective_track: {sum(tracks) / 2:.4f} m '
+                       f'(left {tracks[0]:.4f}, right {tracks[1]:.4f}; now {track})')
+        if abs(tracks[0] - tracks[1]) > 0.05 * track:
+            summary.append('left and right differ by more than 5 %: check the wheels '
+                           'and roller contact before using the mean')
+        print('\nResult (config/robot_hw.yaml; wheel_radius and effective_track also '
+              'into pure_pursuit_controller.py):')
         for row in summary:
             print('  ' + row)
-        if abs(tracks[0] - tracks[1]) > 0.05 * track:
-            note = ('left and right differ by more than 5 %: check the wheels '
-                    'and roller contact before using the mean')
-            print('  ' + note)
-            summary.append(note)
         lines += summary
     except (KeyboardInterrupt, EOFError):
         print('\naborted')
