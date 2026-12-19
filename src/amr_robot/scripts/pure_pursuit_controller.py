@@ -74,10 +74,9 @@ CONTROL_RATE = 20.0     # Hz
 STALE_TIMEOUT = 0.5     # s without lane error -> stop
 
 # --- end of the course (odometry travel along the lane, from go) -----
-FINISH_DISTANCE = 10.44  # m: front starts 3 cm before the lane, rear ends 3 cm after it
-                         # (10 m lane + 0.372 m robot length + 2 x 3 cm)
-BRAKE = 0.8              # m/s^2 towards the finish
-BRAKE_DELAY = 0.15       # s until the robot follows the falling command
+FINISH_DISTANCE = 10.3   # m: full speed up to here, then brake (stops ~0.35 m later).
+                         # 10 m lane + 30 cm, so the line is crossed at full speed
+                         # even if the odometry is 10 cm wrong
 BLIND_FROM = 8.0         # m: past this, a lost lane means "tapes ended"
 
 
@@ -171,16 +170,9 @@ class PurePursuitController(Node):
             self.get_logger().info(
                 f'Finished: {self.travel:.3f} m of odometry in '
                 f'{now - self.moved_at:.1f} s (sim time)')
-            self.save_run()
 
     def on_pose(self, msg: Vector3Stamped) -> None:
         self.lane_angle, self.lane_time = msg.vector.y, time.monotonic()
-
-    def approach_cap(self) -> float:
-        """Speed limit that brakes evenly to 0.1 m/s at the finish."""
-        left = max(0.0, self.finish - self.travel)
-        late = BRAKE * BRAKE_DELAY
-        return max(0.1, math.sqrt(late ** 2 + 0.01 + 2.0 * BRAKE * left) - late)
 
     def on_stop(self, msg: Bool) -> None:
         self.stop = msg.data
@@ -200,7 +192,11 @@ class PurePursuitController(Node):
 
         if (self.stop or not self.go or now - self.start_time < WARMUP_TIME
                 or self.finished):
-            self.cmd_pub.publish(cmd)
+            self.cmd_pub.publish(cmd)           # zero: the driver brakes evenly
+            if self.finished and self.rows:
+                self.record(now, 0.0, 0.0)      # log the braking too
+                if abs(self.measured[0]) < 0.01:
+                    self.save_run()
             return
 
         if (self.last_error_time is None
@@ -208,8 +204,9 @@ class PurePursuitController(Node):
                 or not math.isfinite(self.error)):
             self.e_f = 0.0
             if self.travel >= self.blind_from:
-                # the tapes have ended: drive straight to the finish distance
-                cmd.twist.linear.x = float(min(self.speed, 0.5, self.approach_cap()))
+                # the tapes have ended: straight on to the finish at full speed
+                cmd.twist.linear.x = float(self.speed)
+                self.record(now, self.speed, 0.0)
             self.cmd_pub.publish(cmd)
             return
 
@@ -233,10 +230,6 @@ class PurePursuitController(Node):
             speed *= self.max_wheel / wheel
             steer *= self.max_wheel / wheel
 
-        cap = self.approach_cap()
-        if speed > cap:                         # same curvature while braking
-            steer *= cap / speed
-            speed = cap
         cmd.twist.linear.x = float(speed)
         cmd.twist.angular.z = float(steer)
         self.cmd_pub.publish(cmd)

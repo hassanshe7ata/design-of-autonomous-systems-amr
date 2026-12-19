@@ -22,7 +22,7 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 | `follow` | `true` | with `gui:=true`, the window's camera follows the robot |
 | `follow_offset` | `"-0.45 0 0.3"` | follow camera position from the robot, `"x y z"` in m (x < 0 = behind, z = up), e.g. `"-0.3 0 0.2"` closer, `"-0.8 0 0.5"` further, `"0 0 1.5"` from above |
 | `enable_pid` | `true` | `false` = no controller (manual drive tests) |
-| `start_x` / `start_y` / `start_yaw` | `-5.22` / `0` / `0` | spawn pose: front wheels 3 cm behind the start line (lane runs x = -5 .. +5); the robot stops when its rear wheels are 3 cm past the end (10.44 m of odometry) |
+| `start_x` / `start_y` / `start_yaw` | `-5.22` / `0` / `0` | spawn pose: front wheels 3 cm behind the start line (lane runs x = -5 .. +5); the robot drives at full speed up to 10.3 m of odometry, then brakes and stops past the end |
 
 Recovery from a 40 cm lateral shift:
 
@@ -130,7 +130,7 @@ found it shows `READY`:
 | `q` | quit: ends the launch, motors to zero |
 
 While running it shows the distance travelled and the time. Pure pursuit
-stops by itself at the finish (10.5 m of odometry along the lane; `finish_distance:=X` changes it).
+brakes by itself at the finish (full speed up to 10.3 m of odometry along the lane, stopped about 0.35 m later; `finish_distance:=X` changes it).
 
 **Field runs: start inside tmux.** Everything started from an SSH session
 belongs to that session: when the connection drops, the Pi sends it a
