@@ -173,8 +173,8 @@ def generate_launch_description():
                               description='Missions: hold still until /amr/go (robot.sh console)'),
         DeclareLaunchArgument('tuning', default_value='robust',
                               description='config/tuning_<name>.yaml'),
-        DeclareLaunchArgument('finish_distance', default_value='10.44',
-                              description='m of odometry, then stop (course: 10.44)'),
+        DeclareLaunchArgument('finish_distance', default_value='10.5',
+                              description='m of odometry along the lane, then stop for good'),
         DeclareLaunchArgument('forward_speed', default_value='0.3',
                               description='Cruise speed [m/s] (sim tuning: 0.8); '
                                           'raise step by step, SIM2REAL.md section 4'),

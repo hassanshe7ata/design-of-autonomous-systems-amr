@@ -8,12 +8,15 @@ Subscribes:
     /amr/lane_error   std_msgs/Float32   vision cross-track proxy (-1..1)
                       (topic name = parameter 'error_topic')
     /amr/stop         std_msgs/Bool      true = hold still (Mission 2)
+    /amr/lane_pose    geometry_msgs/Vector3Stamped  lane direction, to count
+                                         only the travel ALONG the lane
     /amr/go           std_msgs/Bool      with wait_for_go: drive only while
                                          true (robot.sh mission console)
                                            e > 0 -> lane RIGHT of image centre
 
 Publishes:
     /amr/diff_drive_base_controller/cmd_vel  geometry_msgs/TwistStamped
+    /amr/progress     std_msgs/Float32   travel along the lane since go [m]
 
 Why not the single-loop PID here:
     Image error already contains heading AND lateral offset.  A D-term on
@@ -41,7 +44,7 @@ Signs (ROS: +angular.z = CCW = left):
 import math
 import time
 
-from geometry_msgs.msg import TwistStamped
+from geometry_msgs.msg import TwistStamped, Vector3Stamped
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
@@ -69,7 +72,7 @@ ALPHA_E = 0.80          # EMA on vision error (no D term at all)
 CONTROL_RATE = 20.0     # Hz
 STALE_TIMEOUT = 0.5     # s without lane error -> stop
 
-# --- end of the course (odometry x, measured from the start pose) ----
+# --- end of the course (odometry travel along the lane, from go) -----
 FINISH_DISTANCE = 10.44  # m: front starts 3 cm before the lane, rear ends 3 cm after it
                          # (10 m lane + 0.372 m robot length + 2 x 3 cm)
 BLIND_FROM = 8.0         # m: past this, a lost lane means "tapes ended"
@@ -95,7 +98,12 @@ class PurePursuitController(Node):
         self.finish = self.declare_parameter(
             'finish_distance', FINISH_DISTANCE).value
         self.blind_from = self.declare_parameter('blind_from', BLIND_FROM).value
-        self.travel = 0.0               # odometry x from the start pose
+        # Travel along the lane: every odometry step times cos(lane angle).
+        # Independent of the start heading (odometry x would be short by
+        # cos(start angle) after a crooked start) and of weaving.
+        self.travel = 0.0
+        self.last_xy = None
+        self.lane_angle, self.lane_time = 0.0, -1e9
         self.finished = False
         self.moved_at = None            # sim time when the robot started moving
         self.stop = False
@@ -108,6 +116,8 @@ class PurePursuitController(Node):
 
         self.create_subscription(
             Float32, error_topic, self.on_error, 10)
+        self.create_subscription(Vector3Stamped, '/amr/lane_pose', self.on_pose, 10)
+        self.progress_pub = self.create_publisher(Float32, '/amr/progress', 10)
         self.create_subscription(Bool, '/amr/stop', self.on_stop, 10)
         self.create_subscription(Bool, '/amr/go', self.on_go, QoSProfile(
             depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
@@ -126,7 +136,14 @@ class PurePursuitController(Node):
         self.last_error_time = time.monotonic()
 
     def on_odom(self, msg: Odometry) -> None:
-        self.travel = msg.pose.pose.position.x
+        xy = (msg.pose.pose.position.x, msg.pose.pose.position.y)
+        # before the first go the robot may be pushed into place by hand
+        if self.last_xy is not None and (self.go or self.moved_at is not None):
+            step = math.hypot(xy[0] - self.last_xy[0], xy[1] - self.last_xy[1])
+            fresh = time.monotonic() - self.lane_time < STALE_TIMEOUT
+            self.travel += step * (math.cos(self.lane_angle) if fresh else 1.0)
+        self.last_xy = xy
+        self.progress_pub.publish(Float32(data=self.travel))
         now = self.get_clock().now().nanoseconds * 1e-9
         if self.moved_at is None and self.travel > 0.01:
             self.moved_at = now
@@ -135,6 +152,9 @@ class PurePursuitController(Node):
             self.get_logger().info(
                 f'Finished: {self.travel:.3f} m of odometry in '
                 f'{now - self.moved_at:.1f} s (sim time)')
+
+    def on_pose(self, msg: Vector3Stamped) -> None:
+        self.lane_angle, self.lane_time = msg.vector.y, time.monotonic()
 
     def approach_cap(self) -> float:
         """Speed limit that falls to 0.1 m/s at the finish, so it stops on the mark."""
@@ -155,7 +175,7 @@ class PurePursuitController(Node):
         cmd.header.frame_id = 'odom'
 
         if (self.stop or not self.go or now - self.start_time < WARMUP_TIME
-                or self.travel >= self.finish):
+                or self.finished):
             self.cmd_pub.publish(cmd)
             return
 

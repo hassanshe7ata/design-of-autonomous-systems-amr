@@ -45,6 +45,8 @@ class MissionConsole(Node):
         self.publish_go(False)
         self.create_subscription(
             Odometry, '/amr/diff_drive_base_controller/odom', self.on_odom, 10)
+        # distance as the controller counts it (along the lane, from go)
+        self.create_subscription(Float32, '/amr/progress', self.on_progress, 10)
         self.create_subscription(Imu, '/amr/imu', lambda m: self.mark('imu'), 10)
         self.create_subscription(Vector3Stamped, '/amr/lane_pose', self.on_pose, 10)
         self.create_subscription(Float32, '/amr/lane_error',
@@ -61,7 +63,9 @@ class MissionConsole(Node):
 
     def on_odom(self, msg):
         self.mark('odom')
-        self.travel = msg.pose.pose.position.x
+
+    def on_progress(self, msg):
+        self.travel = msg.data
 
     def on_pose(self, msg):
         self.mark('camera')

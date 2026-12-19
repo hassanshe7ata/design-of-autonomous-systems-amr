@@ -129,7 +129,7 @@ found it shows `READY`:
 | `q` | quit: ends the launch, motors to zero |
 
 While running it shows the distance travelled and the time. Pure pursuit
-stops by itself at the finish (10.44 m of odometry).
+stops by itself at the finish (10.5 m of odometry along the lane; `finish_distance:=X` changes it).
 
 **Field runs: start inside tmux.** Everything started from an SSH session
 belongs to that session: when the connection drops, the Pi sends it a
