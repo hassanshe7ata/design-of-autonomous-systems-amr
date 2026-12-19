@@ -257,6 +257,28 @@ Change one thing at a time. Keep a hand near the power switch.
 | 4. Repeat step 3 | 0.7 | same |
 | 5. Repeat step 3 | 1 | same |
 
+### Top speed and battery
+
+| | Speed | Time to 10 m |
+|---|---|---|
+| Measured 2026-12-19, battery not freshly charged | 0.70 m/s | about 15 s (estimate, only 4 m driven) |
+| Charged (guess, not measured) | 0.75 to 0.80 m/s | about 13 to 14 s |
+| Rated, no load: 210 rpm x 39.4 mm radius | 0.87 m/s | about 12 s |
+
+To do with a full battery:
+
+1. Measure the battery voltage and write it down.
+2. `./robot.sh mission1 camera_config:=home ultrasonic:=false forward_speed:=1 finish_distance:=4`
+   (1 m free after the 4 m mark).
+3. Read the cruise speed: column `v_wheels` of the newest `log/run_*.csv`.
+   - Clearly above 0.70: the battery was the limit. Set `top_speed_start` in
+     `config/robot_hw.yaml` to it, so that `forward_speed:=0.5` is really half.
+   - Close to 0.87: raise `max_wheel_speed`, the software stops there.
+   - Still about 0.70: test the motor board's direct PWM mode (register 0x1F).
+
+Not driven yet at full speed: the whole 10 m, and the field camera settings
+with the new camera mount.
+
 If it misbehaves:
 
 | Symptom | Likely cause |
