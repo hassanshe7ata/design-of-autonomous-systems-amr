@@ -27,6 +27,8 @@ from launch_ros.actions import Node
 
 import os
 
+import yaml
+
 MODES = ('drive', 'mission1', 'mission2')
 REAL_TIME = {'use_sim_time': False}
 
@@ -37,6 +39,19 @@ def have(package):
         return True
     except PackageNotFoundError:
         return False
+
+
+def cruise_speed(factor, hardware):
+    """forward_speed (share of the top speed) -> m/s."""
+    if not factor > 0.0:
+        raise RuntimeError(f'forward_speed:={factor}: use more than 0, up to 1 (top speed)')
+    with open(hardware) as f:
+        config = yaml.safe_load(f)
+    driver = config['md02_driver']['ros__parameters']
+    if factor >= 1.0:
+        # everything the motors give: no-load speed, the driver finds the real limit
+        return config['/**']['ros__parameters']['max_wheel_speed'] * driver['wheel_radius']
+    return factor * driver['top_speed_start']
 
 
 def setup(context):
@@ -60,6 +75,11 @@ def setup(context):
                     parameters=[REAL_TIME, *parameters], **kwargs)
 
     actions = [LogInfo(msg=f'real robot, mode {mode}')]
+    factor = float(arg('forward_speed'))
+    speed = cruise_speed(factor, hardware)
+    if mode != 'drive':
+        actions.append(LogInfo(msg='forward_speed: ' + (
+            'top speed' if factor >= 1.0 else f'{factor:g} of top speed = {speed:.2f} m/s')))
     skipped = []
 
     # --- drivers ---------------------------------------------------------
@@ -126,7 +146,7 @@ def setup(context):
                                 hardware, {'error_topic': error_topic,
                                            'wait_for_go': flag('wait_for_go'),
                                            'run_log': os.path.join(os.getcwd(), 'log'),
-                                           'forward_speed': float(arg('forward_speed')),
+                                           'forward_speed': speed,
                                            'finish_distance': float(arg('finish_distance'))}))
 
     # --- supervisor (localhost only: open it through an SSH tunnel) --------
@@ -177,9 +197,10 @@ def generate_launch_description():
         DeclareLaunchArgument('finish_distance', default_value='10.3',
                               description='full speed for this many m of odometry along the '
                                           'lane, then brake (~0.35 m) and stop for good'),
-        DeclareLaunchArgument('forward_speed', default_value='0.3',
-                              description='Cruise speed [m/s] (sim tuning: 0.8); '
-                                          'raise step by step, SIM2REAL.md section 4'),
+        DeclareLaunchArgument('forward_speed', default_value='0.4',
+                              description='Cruise speed as a share of the top speed: 1 = all '
+                                          'the motors give, 0.5 = half (of top_speed_start '
+                                          'in robot_hw.yaml)'),
         DeclareLaunchArgument('trigger_distance', default_value='1.3'),
         DeclareLaunchArgument('change_length', default_value='0.7'),
         OpaqueFunction(function=setup),

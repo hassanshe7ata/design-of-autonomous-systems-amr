@@ -249,13 +249,13 @@ the camera driver must stamp images at capture. If the robot weaves, raise
 
 Change one thing at a time. Keep a hand near the power switch.
 
-| Step | `forward_speed` | Pass when |
+| Step | `forward_speed` (share of top speed) | Pass when |
 |---|---|---|
-| 1. Wheels off the ground, move a tape pattern under the camera | 0.8 | wheels steer towards the lane; stop when tapes are hidden |
-| 2. Centred on the track | 0.3 | full lane, no tape touched |
-| 3. 10 cm, then 20 cm, then 40 cm off centre | 0.3 | settles without weaving |
-| 4. Repeat step 3 | 0.5 | same |
-| 5. Repeat step 3 | 0.8 | same |
+| 1. Wheels off the ground, move a tape pattern under the camera | 1 | wheels steer towards the lane; stop when tapes are hidden |
+| 2. Centred on the track | 0.4 | full lane, no tape touched |
+| 3. 10 cm, then 20 cm, then 40 cm off centre | 0.4 | settles without weaving |
+| 4. Repeat step 3 | 0.7 | same |
+| 5. Repeat step 3 | 1 | same |
 
 If it misbehaves:
 
