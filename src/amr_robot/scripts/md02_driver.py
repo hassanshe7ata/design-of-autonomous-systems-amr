@@ -47,6 +47,9 @@ REG_POLARITY = 0x15
 REG_SPEED = 0x33
 REG_ENCODERS = 0x3C
 SPEED_SMOOTHING = 0.1       # s, low-pass of the odometry speed
+ASKED_LAG = 0.25        # s, wheel speed + its smoothing behind the command
+TOP_MARGIN = 0.01       # m/s asked above what is reached
+LEARN_AFTER = 0.3       # s after the launch ramp
 YAW_LAG = 0.12          # s, motors + gyro filter behind the command
 TRIM_LIMIT = 0.8        # rad/s the gyro may add
 
@@ -78,10 +81,20 @@ class MD02Driver(Node):
         # side by just what the turn needs.  0 = off.
         self.yaw_kp = p('yaw_kp', 0.0).value
         self.yaw_ki = p('yaw_ki', 0.0).value                  # 1/s
+        # Learn the speed the motors really reach (battery, floor) and ask for
+        # just that: wheels at their limit answer steering 0.3 s late.
+        self.top_rate = p('top_speed_rate', 0.0).value        # 1/s, 0 = off
+        self.asked, self.side_speed = [0.0, 0.0], [0.0, 0.0]   # left, right m/s
+        self.behind = [0.0, 0.0]            # m/s, left and right, averaged
+        self.cruise_time = 0.0
         self.gyro, self.gyro_time = 0.0, -1e9
         self.w_expected = self.trim = 0.0
         self.ticks = p('ticks_per_rev', 1980.0).value         # per wheel turn
         self.max_wheel = p('max_wheel_speed', 16.5).value     # rad/s
+        # first guess of the speed the motors reach, learned from there
+        self.top_start = min(p('top_speed_start', 10.0).value, self.max_wheel * self.radius)
+        self.top_rise = p('top_speed_rise', 0.03).value       # m/s^2
+        self.top = self.top_start                             # m/s
         self.accel = p('max_acceleration', 1.0).value         # m/s^2
         self.alpha = p('max_angular_acceleration', 10.0).value  # rad/s^2
         self.timeout = p('cmd_timeout', 0.5).value            # s
@@ -169,6 +182,29 @@ class MD02Driver(Node):
         self.trim = max(-TRIM_LIMIT, min(TRIM_LIMIT, self.trim + self.yaw_ki * error * dt))
         return max(-TRIM_LIMIT, min(TRIM_LIMIT, self.trim + self.yaw_kp * error))
 
+    def learn_top_speed(self, v_goal, left, right, dt) -> None:
+        """Lower self.top while the faster side stays behind its command."""
+        k = min(1.0, dt / ASKED_LAG)
+        self.asked[0] += k * (left - self.asked[0])
+        self.asked[1] += k * (right - self.asked[1])
+        if not self.top_rate:
+            return
+        limit = self.max_wheel * self.radius
+        if v_goal < 0.3:                               # stopping: start afresh
+            self.top, self.cruise_time = self.top_start, 0.0
+            self.behind = [0.0, 0.0]
+            return
+        # launching: the wheels are behind because they accelerate
+        self.cruise_time = self.cruise_time + dt if self.v > 0.95 * min(v_goal, self.top) else 0.0
+        if self.cruise_time > LEARN_AFTER:
+            # averaged, so that shaking does not look like weak motors
+            for i in (0, 1):
+                self.behind[i] += min(1.0, dt / 0.3) * (
+                    self.asked[i] - self.side_speed[i] - self.behind[i])
+            short = max(self.behind) - TOP_MARGIN
+            self.top += dt * (-self.top_rate * short if short > 0.0 else self.top_rise)
+            self.top = max(0.75 * self.top_start, min(limit, self.top))
+
     def on_timer(self) -> None:
         now = time.monotonic()
         dt = max(1e-3, now - self.last_time)
@@ -184,16 +220,20 @@ class MD02Driver(Node):
         self.v += max(-self.accel * dt, min(self.accel * dt, v_goal - self.v))
         self.w += max(-self.alpha * dt, min(self.alpha * dt, w_goal - self.w))
 
+        if v_goal > 0.3:
+            self.v = min(self.v, self.top)
         half = self.track / 2.0
         w = self.w - self.yaw_slip * self.v + self.yaw_control(now, dt)
         left = (self.v - w * half) / self.radius           # rad/s
         right = (self.v + w * half) / self.radius
+        limit = min(self.max_wheel, self.top / self.radius)
         peak = max(abs(left), abs(right))
-        if peak > self.max_wheel:                          # steering first: slow both sides
-            turn = min(abs(right - left) / 2.0, self.max_wheel)
-            middle = math.copysign(self.max_wheel - turn, left + right)
+        if peak > limit:                                   # steering first: slow both sides
+            turn = min(abs(right - left) / 2.0, limit)
+            middle = math.copysign(limit - turn, left + right)
             turn = math.copysign(turn, right - left)
             left, right = middle - turn, middle + turn
+        self.learn_top_speed(v_goal, left * self.radius, right * self.radius, dt)
         wheels = (left, right, left, right)                # FL FR BL BR
         values = [0, 0, 0, 0]                              # board channels
         for speed, sign, ch in zip(wheels, self.motor_signs, self.channels):
@@ -245,6 +285,8 @@ class MD02Driver(Node):
         odom.pose.pose.orientation.w = math.cos(self.yaw / 2.0)
         k = min(1.0, dt / SPEED_SMOOTHING)       # ~0.1 s low-pass
         self.v_meas += k * (distance / dt - self.v_meas)
+        self.side_speed[0] += k * (left / dt - self.side_speed[0])
+        self.side_speed[1] += k * (right / dt - self.side_speed[1])
         self.w_meas += k * (turn / dt - self.w_meas)
         odom.twist.twist.linear.x = self.v_meas
         odom.twist.twist.angular.z = self.w_meas

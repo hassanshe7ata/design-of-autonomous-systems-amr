@@ -95,6 +95,7 @@ class PurePursuitController(Node):
         # sideways slide per metre, + = left (robot_hw.yaml): aim from the
         # direction the robot really moves in, not from where its nose points
         self.slip_angle = math.atan(self.declare_parameter('side_slip', 0.0).value)
+        self.steer_lead = self.declare_parameter('steer_lead', 0.1).value  # m/s, < 0: cruise speed
         self.max_wheel = self.declare_parameter(
             'max_wheel_speed', MAX_WHEEL_SPEED).value
         # A higher forward_speed than the wheels can do does not drive faster,
@@ -215,8 +216,13 @@ class PurePursuitController(Node):
         # Bearing of lane centre: e>0 (lane right) -> negative (right).
         bearing = -math.atan(self.e_f * CX / self.focal_px) - self.slip_angle
 
-        # omega = v * curvature, curvature = 2 sin(alpha) / Ld
-        steer = (2.0 * self.speed * math.sin(bearing)) / self.lookahead
+        # omega = v * curvature, curvature = 2 sin(alpha) / Ld, with the speed
+        # the robot has now (plus what it gains until the wheels respond):
+        # with the cruise speed it turned far too sharply while starting
+        v_now = self.speed
+        if self.steer_lead >= 0.0:
+            v_now = min(self.speed, max(0.0, self.measured[0]) + self.steer_lead)
+        steer = (2.0 * v_now * math.sin(bearing)) / self.lookahead
         steer = max(-self.steer_limit, min(self.steer_limit, steer))
 
         speed = self.speed * (1.0 - self.slowdown * abs(self.e_f))

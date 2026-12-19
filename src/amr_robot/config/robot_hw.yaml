@@ -22,8 +22,14 @@ md02_driver:
     yaw_slip: 0.0224          # rad per m driven, + = left: turns this much with equal wheel
                               # speeds (1.28 deg/m, 3 runs); the driver steers against it
     effective_track: 0.5025   # m, mecanum turning base (wheelbase + track)
-    yaw_kp: 0.3               # gyro yaw control while driving (0 and 0 = off)
+    yaw_kp: 0.6               # gyro yaw control while driving (0 and 0 = off)
     yaw_ki: 2.0               # 1/s
+    # Speed the motors really reach (run 2026-12-19: 0.70 left, 0.72 right).
+    # The driver starts with top_speed_start and learns it while driving; no
+    # wheel is asked for more, so steering stays quick at full speed.
+    top_speed_start: 0.74     # m/s
+    top_speed_rate: 2.0       # 1/s, how fast it goes down when the wheels fall behind
+    top_speed_rise: 0.02      # m/s^2, and up while they keep up (full battery)
     ticks_per_rev: 1980.0     # encoder pulses per wheel turn (turn a wheel 10x: ~19800)
     max_acceleration: 1.5     # m/s^2
     max_angular_acceleration: 10.0  # rad/s^2
