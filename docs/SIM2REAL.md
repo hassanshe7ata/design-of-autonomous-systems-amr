@@ -89,7 +89,7 @@ gyro bias.
 |---|---|---|---|---|
 | Effective track (turning) | 0.5025 m (multiplier 2.258) | geometry, ideal rollers | 3.2 | `config/amr_diff_drive.yaml`; `EFFECTIVE_TRACK` in `scripts/pure_pursuit_controller.py` |
 | Wheel radius | 0.046 m | CAD | 3.3 | same two files (`WHEEL_RADIUS`) |
-| Top wheel speed under load | 16.5 rad/s (no load 22.0) | assumed, 75 % of 210 rpm | 3.1 | `MAX_WHEEL_SPEED`, or parameter `max_wheel_speed` |
+| Top wheel speed under load | sim: 16.5 rad/s; real: 22.0 (no-load speed, so `forward_speed` sets the speed) | assumed, 75 % of 210 rpm | 3.1 | `MAX_WHEEL_SPEED`, or parameter `max_wheel_speed` |
 | Motor stall torque | 0.44 N m | 4.5 kg cm from the motor listing | 3.1 | URDF `<limit effort>` |
 | Motor response | follows commands almost instantly | idealised | 3.4 | acceleration limits |
 | Motor deadband, differences between motors | none | not modelled | 3.4 | motor driver |

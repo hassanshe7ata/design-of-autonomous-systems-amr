@@ -3,7 +3,8 @@
 
 /**:
   ros__parameters:
-    max_wheel_speed: 16.5     # rad/s under load (3.1); motor driver AND pure pursuit
+    max_wheel_speed: 22.0     # rad/s = motor no-load speed (1.01 m/s), so forward_speed sets
+                              # the speed; only keeps the steering if more is asked
 
 md02_driver:
   ros__parameters:
