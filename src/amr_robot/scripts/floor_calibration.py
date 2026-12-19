@@ -5,7 +5,9 @@ Run with ./robot.sh calibrate (drivers without the keyboard).  Out and back:
 
   1. Put the robot's CENTRE (halfway between the axles) on a start mark A,
      with 5 m free ahead, press Enter.  It drives straight `DISTANCE` m by
-     odometry, holding its heading with the gyro, and stops.
+     odometry, holding its heading with the wheel encoders, and stops.
+     (Not the gyro: its zero shifts when the robot moves.  On 2026-12-19
+     that bent a 4.5 m run 23 cm to the right; the encoders saw it.)
   2. Mark the floor under its centre (B), measure A to B.
   3. Enter: it turns 180 deg left on the spot (by the gyro) and drives
      `DISTANCE` m back towards A.
@@ -118,46 +120,41 @@ class FloorCalibration(Node):
         self.pub.publish(msg)
 
     def straight(self, goal, speed):
-        """Drive `goal` m by odometry, heading held with the gyro.
+        """Drive `goal` m by odometry, heading held with the wheel encoders.
 
-        Returns (distance by odometry, direction of the line from start to
-        end, heading at the end), angles by gyro relative to the heading at
-        the start and without gyro drift.  Relative, so the drift while the
-        user measures between two runs does not count.
+        Returns (distance, direction of the line from start to end, heading at
+        the end, gyro drift while driving [rad/s]); angles by odometry,
+        relative to the heading at the start.
         """
         drift = self.measure_drift()
         with self.lock:
-            last, gyro0 = self.pos, self.gyro
+            (x0, y0), yaw0, odom0, gyro0 = self.pos, self.odom_yaw, self.odom, self.gyro
+        c, s = math.cos(yaw0), math.sin(yaw0)
         start = time.monotonic()
-        x = y = along = 0.0             # path in the frame of the start heading
 
-        def update():
-            nonlocal last, x, y, along
+        def moved():
             with self.lock:
-                pos, gyro = self.pos, self.gyro
-            heading = gyro - gyro0 - drift * (time.monotonic() - start)
-            step = math.hypot(pos[0] - last[0], pos[1] - last[1])
-            last = pos
-            x += step * math.cos(heading)
-            y += step * math.sin(heading)
-            along = x
-            return heading
+                dx, dy, heading = self.pos[0] - x0, self.pos[1] - y0, self.odom - odom0
+            return c * dx + s * dy, -s * dx + c * dy, heading
 
         limit = 3.0 * goal / speed + 10.0
-        while along < goal:
+        while True:
+            along, _, heading = moved()
+            if along >= goal:
+                break
             if time.monotonic() - start > limit or not self.alive():
                 self.stop()
                 raise RuntimeError('straight run aborted: timeout or IMU/odometry lost')
-            turn = max(-HEADING_LIMIT, min(HEADING_LIMIT, -HEADING_GAIN * update()))
+            turn = max(-HEADING_LIMIT, min(HEADING_LIMIT, -HEADING_GAIN * heading))
             self.command(turn, speed if goal - along > 0.3 else min(speed, 0.1))
             time.sleep(1.0 / RATE)
         end = time.monotonic()
         while time.monotonic() - end < SETTLE:
-            update()
             self.command(0.0)
             time.sleep(1.0 / RATE)
-        heading = update()
-        return math.hypot(x, y), math.atan2(y, x), heading
+        x, y, heading = moved()
+        shift = (self.angles()[0] - gyro0 - heading) / (time.monotonic() - start) - drift
+        return math.hypot(x, y), math.atan2(y, x), heading, shift
 
     def measure_drift(self):
         """Gyro drift [rad/s] while standing still, subtracted from each run."""
@@ -250,14 +247,15 @@ def main():
         while not node.alive():
             time.sleep(0.2)
         wait_enter(f'1. OUT: robot centre on mark A, {distance + 0.5:g} m free ahead')
-        out, out_dir, out_end = node.straight(distance, straight_speed)
-        report(f'OUT: odometry {out * 100:.1f} cm')
+        out, out_dir, out_end, shift = node.straight(distance, straight_speed)
+        report(f'OUT: odometry {out * 100:.1f} cm, sideways {out * math.sin(out_dir) * 100:+.1f} cm, '
+               f'gyro zero shift while driving {math.degrees(shift):+.2f} deg/s')
         print('  Mark the floor under the robot centre: B.')
         ab = ask_number('  Distance A to B in cm (Enter = skip): ')
 
         wait_enter('2. TURN LEFT AND BACK: 0.3 m free around the robot')
         gyro_l, odom_l, _ = node.turn(1, math.pi, speed)
-        back, back_dir, _ = node.straight(distance, straight_speed)
+        back, back_dir, _, _ = node.straight(distance, straight_speed)
         report(f'LEFT: gyro {math.degrees(gyro_l):.1f} deg, odometry '
                f'{math.degrees(odom_l):.1f} deg')
         report(f'BACK: odometry {back * 100:.1f} cm')

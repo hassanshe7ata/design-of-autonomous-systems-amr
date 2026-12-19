@@ -134,7 +134,8 @@ standing still at the start. Measure everything at the robot's centre, halfway
 between the axles.
 
 1. **Out:** centre on mark A, Enter. It drives 4.5 m by odometry at 0.3 m/s,
-   heading held with the gyro. Mark the floor under its centre (B) without
+   heading held with the wheel encoders (the gyro zero shifts while driving).
+   Mark the floor under its centre (B) without
    moving the robot, and type the distance A to B.
 2. **Left turn and back:** Enter. It turns 180 deg and drives 4.5 m back. Type how
    far before (+) or past (-) A the centre stopped, and how far left (+) or
