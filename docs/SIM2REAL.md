@@ -89,8 +89,8 @@ gyro bias.
 |---|---|---|---|---|
 | Effective track (turning) | 0.5025 m (multiplier 2.258) | geometry, ideal rollers | 3.2 | `config/amr_diff_drive.yaml`; `EFFECTIVE_TRACK` in `scripts/pure_pursuit_controller.py` |
 | Wheel radius | 0.0394 m | 4 floor runs of 4.5 m, 2026-12-19 (80-82 mm diameter by ruler; CAD 92 mm is wrong) | 3.3 | same two files (`WHEEL_RADIUS`) |
-| Slip the encoders cannot see | turns 1.28 deg/m left, slides 3 cm/m right | 3 floor runs, 2026-12-19; not in the simulation | 3.2 | `yaw_slip` (driver), `side_slip` (driver, Kalman filter, controller) in `config/robot_hw.yaml` |
-| Gyro yaw control | `yaw_kp` 0.3, `yaw_ki` 2.0 | simulated motors with uneven top speeds; check on the floor (wobble: halve both, 0 = off) | - | `config/robot_hw.yaml`; every mission writes `log/run_<date>.csv` |
+| Slip the encoders cannot see | turns 1.28 deg/m left; slides 2.6 cm/m right at 0.3 m/s, about 0 at full speed (so `side_slip` is 0) | 3 floor runs and 2 missions, 2026-12-19; not in the simulation | 3.2 | `yaw_slip` (driver), `side_slip` (driver, Kalman filter, controller) in `config/robot_hw.yaml` |
+| Gyro yaw control | `yaw_kp` 0.8, `yaw_ki` 2.5 | simulated motors with uneven top speeds; check on the floor (wobble: halve both, 0 = off) | - | `config/robot_hw.yaml`; every mission writes `log/run_<date>.csv` |
 | Top wheel speed under load | sim: 16.5 rad/s; real: 22.0 (no-load speed, so `forward_speed` sets the speed) | assumed, 75 % of 210 rpm | 3.1 | `MAX_WHEEL_SPEED`, or parameter `max_wheel_speed` |
 | Motor stall torque | 0.44 N m | 4.5 kg cm from the motor listing | 3.1 | URDF `<limit effort>` |
 | Motor response | follows commands almost instantly | idealised | 3.4 | acceleration limits |

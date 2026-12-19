@@ -5,9 +5,9 @@
   ros__parameters:
     max_wheel_speed: 22.0     # rad/s = motor no-load speed (0.87 m/s), so forward_speed sets
                               # the speed; only keeps the steering if more is asked
-    side_slip: -0.03          # m per m driven, + = left: the robot slides to its right with
-                              # its body straight (floor, 2026-12-19: -0.052 -0.027 -0.023,
-                              # both directions).  Driver, Kalman filter and controller.
+    side_slip: 0.0            # m per m driven, + = left: sideways slide with the body straight.
+                              # About 0 at full speed (2 missions, 2026-12-19).  At 0.3 m/s it
+                              # was -0.026, but with that value the missions rode 1.5 cm left.
 
 md02_driver:
   ros__parameters:
@@ -22,8 +22,8 @@ md02_driver:
     yaw_slip: 0.0224          # rad per m driven, + = left: turns this much with equal wheel
                               # speeds (1.28 deg/m, 3 runs); the driver steers against it
     effective_track: 0.5025   # m, mecanum turning base (wheelbase + track)
-    yaw_kp: 0.6               # gyro yaw control while driving (0 and 0 = off)
-    yaw_ki: 2.0               # 1/s
+    yaw_kp: 0.8               # gyro yaw control while driving (0 and 0 = off)
+    yaw_ki: 2.5               # 1/s
     # Speed the motors really reach (run 2026-12-19: 0.70 left, 0.72 right).
     # The driver starts with top_speed_start and learns it while driving; no
     # wheel is asked for more, so steering stays quick at full speed.
