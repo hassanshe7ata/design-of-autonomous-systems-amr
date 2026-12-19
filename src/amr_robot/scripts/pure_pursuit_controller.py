@@ -95,6 +95,13 @@ class PurePursuitController(Node):
         self.slip_angle = math.atan(self.declare_parameter('side_slip', 0.0).value)
         self.max_wheel = self.declare_parameter(
             'max_wheel_speed', MAX_WHEEL_SPEED).value
+        # A higher forward_speed than the wheels can do does not drive faster,
+        # but the steering would be computed for it: steer_limit then allows
+        # only half the curvature.  Use the speed the robot can have.
+        asked, self.speed = self.speed, min(self.speed, self.max_wheel * WHEEL_RADIUS)
+        if asked > self.speed:
+            self.get_logger().warn(f'forward_speed {asked} is above the motor '
+                                   f'limit: using {self.speed:.2f} m/s')
         error_topic = self.declare_parameter(
             'error_topic', '/amr/lane_error').value
 
