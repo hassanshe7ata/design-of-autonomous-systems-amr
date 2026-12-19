@@ -3,8 +3,11 @@
 
 /**:
   ros__parameters:
-    max_wheel_speed: 22.0     # rad/s = motor no-load speed (0.89 m/s), so forward_speed sets
+    max_wheel_speed: 22.0     # rad/s = motor no-load speed (0.87 m/s), so forward_speed sets
                               # the speed; only keeps the steering if more is asked
+    side_slip: -0.03          # m per m driven, + = left: the robot slides to its right with
+                              # its body straight (floor, 2026-12-19: -0.052 -0.027 -0.023,
+                              # both directions).  Driver, Kalman filter and controller.
 
 md02_driver:
   ros__parameters:
@@ -14,7 +17,10 @@ md02_driver:
     encoder_polarity: 0       # register 0x15
     # wheel_radius and effective_track: ./robot.sh calibrate (SIM2REAL 3.2,
     # 3.3); also WHEEL_RADIUS / EFFECTIVE_TRACK in pure_pursuit_controller.py
-    wheel_radius: 0.0405      # m, measured 81 mm diameter (CAD: 92)
+    wheel_radius: 0.0394      # m, rolling radius: 4 floor runs of 4.5 m, 2026-12-19
+                              # (81 mm diameter by ruler; CAD: 92)
+    yaw_slip: 0.0224          # rad per m driven, + = left: turns this much with equal wheel
+                              # speeds (1.28 deg/m, 3 runs); the driver steers against it
     effective_track: 0.5025   # m, mecanum turning base (wheelbase + track)
     ticks_per_rev: 1980.0     # encoder pulses per wheel turn (turn a wheel 10x: ~19800)
     max_acceleration: 1.0     # m/s^2

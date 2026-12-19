@@ -30,7 +30,7 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy
 
 SPEED_STEP = 0.1        # m/s
 TURN_STEP = 0.3         # rad/s
-MAX_SPEED = 0.67        # m/s default, 16.5 rad/s wheel limit (pure_pursuit_controller.py)
+MAX_SPEED = 0.65        # m/s default, 16.5 rad/s wheel limit (pure_pursuit_controller.py)
 MAX_TURN = 2.0          # rad/s
 RATE = 20.0             # Hz
 

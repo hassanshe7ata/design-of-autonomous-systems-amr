@@ -108,7 +108,7 @@ def setup(context):
         actions.append(node('lane_detector.py', tuning, camera_yaml,
                             {'two_lane': mode == 'mission2'}))
     if use_filter:
-        actions.append(node('state_estimator.py', tuning, camera_yaml))
+        actions.append(node('state_estimator.py', tuning, camera_yaml, hardware))
     if flag('ultrasonic'):
         actions.append(node('obstacle_detector.py'))
 

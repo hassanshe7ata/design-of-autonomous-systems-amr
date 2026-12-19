@@ -4,8 +4,8 @@
   urdf.zip (meshes copied to meshes/).
   Frame "chassis": on the floor, centered between the four wheels,
   x forward, y left, z up.
-  Size 37 x 27 x 23 cm (roof height measured), wheel radius 4.05 cm (measured: 80-82 mm
-  diameter; the CAD wheels are 92 mm, so their meshes are scaled in diameter and the whole
+  Size 37 x 27 x 23 cm (roof height measured), rolling wheel radius 3.94 cm (measured on the
+  floor; 80-82 mm diameter by ruler; the CAD wheels are 92 mm, so their meshes are scaled in diameter and the whole
   body sits 5.5 mm lower than in the CAD), wheelbase 28 cm, track width (left-right wheel centres) 22.25 cm.
   Mecanum rollers are modelled as one sphere per wheel with friction only
   along fdir1 (method of the gz-sim mecanum_drive example). fdir1 must be
@@ -61,7 +61,7 @@
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.0405"/></geometry>
+      <geometry><sphere radius="0.0394"/></geometry>
     </collision>
   </link>
 
@@ -76,7 +76,7 @@
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.0405"/></geometry>
+      <geometry><sphere radius="0.0394"/></geometry>
     </collision>
   </link>
 
@@ -91,7 +91,7 @@
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.0405"/></geometry>
+      <geometry><sphere radius="0.0394"/></geometry>
     </collision>
   </link>
 
@@ -106,12 +106,12 @@
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.0405"/></geometry>
+      <geometry><sphere radius="0.0394"/></geometry>
     </collision>
   </link>
 
   <joint name="front_left_wheel_joint" type="continuous">
-    <origin xyz="0.14 0.11125 0.0405" rpy="0 0 0"/>
+    <origin xyz="0.14 0.11125 0.0394" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="front_left_wheel"/>
     <axis xyz="0 1 0"/>
@@ -119,7 +119,7 @@
     <dynamics damping="0.02"/>
   </joint>
   <joint name="front_right_wheel_joint" type="continuous">
-    <origin xyz="0.14 -0.11125 0.0405" rpy="0 0 0"/>
+    <origin xyz="0.14 -0.11125 0.0394" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="front_right_wheel"/>
     <axis xyz="0 1 0"/>
@@ -127,7 +127,7 @@
     <dynamics damping="0.02"/>
   </joint>
   <joint name="rear_left_wheel_joint" type="continuous">
-    <origin xyz="-0.14 0.11125 0.0405" rpy="0 0 0"/>
+    <origin xyz="-0.14 0.11125 0.0394" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="rear_left_wheel"/>
     <axis xyz="0 1 0"/>
@@ -135,7 +135,7 @@
     <dynamics damping="0.02"/>
   </joint>
   <joint name="rear_right_wheel_joint" type="continuous">
-    <origin xyz="-0.14 -0.11125 0.0405" rpy="0 0 0"/>
+    <origin xyz="-0.14 -0.11125 0.0394" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="rear_right_wheel"/>
     <axis xyz="0 1 0"/>

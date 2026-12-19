@@ -63,8 +63,13 @@ class MD02Driver(Node):
         self.motor_type = p('motor_type', 3).value
         self.polarity = p('encoder_polarity', 0).value
         self.reconnect_after = p('reconnect_after', 10).value   # failed cycles
-        self.radius = p('wheel_radius', 0.0405).value          # m
+        self.radius = p('wheel_radius', 0.0394).value          # m
         self.track = p('effective_track', 0.5025).value       # m, turning
+        # What the encoders cannot see, per metre driven, + = left (measured
+        # with ./robot.sh calibrate): turning [rad/m] with equal wheel speeds,
+        # sliding sideways [m/m] with the body straight.
+        self.yaw_slip = p('yaw_slip', 0.0).value
+        self.side_slip = p('side_slip', 0.0).value
         self.ticks = p('ticks_per_rev', 1980.0).value         # per wheel turn
         self.max_wheel = p('max_wheel_speed', 16.5).value     # rad/s
         self.accel = p('max_acceleration', 1.0).value         # m/s^2
@@ -153,8 +158,9 @@ class MD02Driver(Node):
         self.w += max(-self.alpha * dt, min(self.alpha * dt, w_goal - self.w))
 
         half = self.track / 2.0
-        left = (self.v - self.w * half) / self.radius      # rad/s
-        right = (self.v + self.w * half) / self.radius
+        w = self.w - self.yaw_slip * self.v                # steer against the slip
+        left = (self.v - w * half) / self.radius           # rad/s
+        right = (self.v + w * half) / self.radius
         peak = max(abs(left), abs(right))
         if peak > self.max_wheel:                          # keep the curvature
             left *= self.max_wheel / peak
@@ -193,10 +199,11 @@ class MD02Driver(Node):
         left = (moved[0] + moved[2]) / 2.0
         right = (moved[1] + moved[3]) / 2.0
         distance = (left + right) / 2.0
-        turn = (right - left) / self.track
+        turn = (right - left) / self.track + self.yaw_slip * distance
+        side = self.side_slip * distance
         heading = self.yaw + turn / 2.0
-        self.x += distance * math.cos(heading)
-        self.y += distance * math.sin(heading)
+        self.x += distance * math.cos(heading) - side * math.sin(heading)
+        self.y += distance * math.sin(heading) + side * math.cos(heading)
         self.yaw = math.atan2(math.sin(self.yaw + turn), math.cos(self.yaw + turn))
 
         odom = Odometry()

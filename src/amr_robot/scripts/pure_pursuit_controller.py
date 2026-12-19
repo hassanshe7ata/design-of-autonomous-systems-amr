@@ -63,7 +63,7 @@ STEER_LIMIT = 2.0       # rad/s clamp on angular.z
 WARMUP_TIME = 1.0       # s: hold zero cmd after spawn drop
 
 # --- drive limits (mecanum wheels driven as a differential robot) ----
-WHEEL_RADIUS = 0.0405   # m, measured 81 mm diameter
+WHEEL_RADIUS = 0.0394   # m, rolling radius measured on the floor
 EFFECTIVE_TRACK = 0.5025  # m, wheelbase + track
 MAX_WHEEL_SPEED = 16.5  # rad/s, 210 rpm motor under load (~75 % of 22.0)
 
@@ -90,6 +90,9 @@ class PurePursuitController(Node):
         self.slowdown = self.declare_parameter('slowdown', SLOWDOWN).value
         self.steer_limit = self.declare_parameter('steer_limit', STEER_LIMIT).value
 
+        # sideways slide per metre, + = left (robot_hw.yaml): aim from the
+        # direction the robot really moves in, not from where its nose points
+        self.slip_angle = math.atan(self.declare_parameter('side_slip', 0.0).value)
         self.max_wheel = self.declare_parameter(
             'max_wheel_speed', MAX_WHEEL_SPEED).value
         error_topic = self.declare_parameter(
@@ -192,7 +195,7 @@ class PurePursuitController(Node):
         self.e_f += ALPHA_E * (self.error - self.e_f)
 
         # Bearing of lane centre: e>0 (lane right) -> negative (right).
-        bearing = -math.atan(self.e_f * CX / self.focal_px)
+        bearing = -math.atan(self.e_f * CX / self.focal_px) - self.slip_angle
 
         # omega = v * curvature, curvature = 2 sin(alpha) / Ld
         steer = (2.0 * self.speed * math.sin(bearing)) / self.lookahead

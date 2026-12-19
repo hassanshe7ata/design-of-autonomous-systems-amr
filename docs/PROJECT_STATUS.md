@@ -61,8 +61,8 @@ controllers are in `archive/`.
   direction, fixed in the chassis frame. The launch file converts URDF to SDF
   to keep that frame. Spawning the URDF directly would not work.
 - Motors: GA25-370 with encoder, 12 V, 210 rpm, 4.5 kg cm: no-load 22.0 rad/s
-  (0.89 m/s), 0.44 N m (taken as stall torque). Assumed 16.5 rad/s usable under
-  load (0.67 m/s); pure pursuit scales speed and turn rate to stay within it.
+  (0.87 m/s), 0.44 N m (taken as stall torque). Assumed 16.5 rad/s usable under
+  load (0.65 m/s); pure pursuit scales speed and turn rate to stay within it.
 - **Measure on the real car:** turn rate (command 1 rad/s for 10 s, then new
   multiplier = old * commanded angle / measured angle), top wheel speed,
   loaded wheel radius. Friction was not measured.

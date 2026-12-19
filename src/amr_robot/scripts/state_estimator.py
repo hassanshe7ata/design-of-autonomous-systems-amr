@@ -8,7 +8,8 @@ State (self.x), straight road:
     x[2]  b      IMU gyro bias [rad/s]
 
 Prediction (every IMU message):
-    d'     = v * sin(theta)         v from the wheel encoders (odometry)
+    d'     = v * (sin(theta) + side_slip * cos(theta))
+                                    v from the wheel encoders (odometry)
     theta' = gyro_z - b             gyro from the IMU
     b'     = 0  (random walk)
 
@@ -53,7 +54,8 @@ class LaneKalman:
     """The filter itself, free of ROS so that it can be tested alone."""
 
     def __init__(self, sigma_d=0.02, sigma_theta=0.04, q_d=0.02,
-                 q_theta=0.015, q_bias=0.002):
+                 q_theta=0.015, q_bias=0.002, side_slip=0.0):
+        self.slip = side_slip            # sideways per metre, + = left
         self.r = np.array([sigma_d, sigma_theta])
         self.q = np.array([q_d, q_theta, q_bias])
         self.q_cov = np.diag(self.q ** 2)
@@ -68,7 +70,7 @@ class LaneKalman:
 
     def _advance(self, dt, v, gyro):
         d, theta, bias = self.x
-        self.x = np.array([d + v * math.sin(theta) * dt,
+        self.x = np.array([d + v * (math.sin(theta) + self.slip * math.cos(theta)) * dt,
                            theta + (gyro - bias) * dt, bias])
         f = np.array([[1.0, v * math.cos(theta) * dt, 0.0],
                       [0.0, 1.0, -dt],
@@ -146,7 +148,8 @@ class StateEstimator(Node):
         self.filter = LaneKalman(
             p('sigma_d', 0.02).value, p('sigma_theta', 0.04).value,
             p('q_d', 0.02).value, p('q_theta', 0.015).value,
-            p('q_bias', 0.002).value)
+            p('q_bias', 0.002).value,
+            p('side_slip', 0.0).value)          # robot_hw.yaml (real robot)
         self.v = 0.0
         self.shift = 0.0
         self.error_pub = self.create_publisher(

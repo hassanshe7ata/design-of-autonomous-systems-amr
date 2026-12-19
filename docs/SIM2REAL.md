@@ -27,8 +27,8 @@ parameters in `config/robot_hw.yaml` (docs/COMMANDS.md, "Real robot").
   small node that converts `cmd_vel` to two wheel speeds:
 
       half = 0.5025 / 2            # effective half track, calibrate (3.2)
-      left  = (v - w * half) / 0.0405   # rad/s, both left wheels
-      right = (v + w * half) / 0.0405   # rad/s, both right wheels
+      left  = (v - w * half) / 0.0394   # rad/s, both left wheels
+      right = (v + w * half) / 0.0394   # rad/s, both right wheels
 
   A custom node must also limit acceleration (sim: 1.0 m/s^2, 10 rad/s^2) and
   stop the motors if no command arrives for 0.5 s.
@@ -60,7 +60,7 @@ is not modelled in the simulation; only the motor speed and torque limits are.
 
 - Encoder: **1980 pulses per wheel turn** (as in the old code). So register
   value = 3.15 * wheel rad/s (52 at 16.5 rad/s, 69 at 22 rad/s, limit 127) and,
-  with 40.5 mm wheel radius, 0.129 mm of travel per pulse. The old code had 80 mm
+  with 39.4 mm wheel radius, 0.125 mm of travel per pulse. The old code had 80 mm
   wheels; use the real wheel radius of this robot. Confirm the count by turning
   a wheel ten times by hand: about 19,800 counts.
 - Motor order: M1 front left, M2 front right, M3 back left, M4 back right.
@@ -88,7 +88,8 @@ gyro bias.
 | Item | Simulated | Source | Check | Where to change |
 |---|---|---|---|---|
 | Effective track (turning) | 0.5025 m (multiplier 2.258) | geometry, ideal rollers | 3.2 | `config/amr_diff_drive.yaml`; `EFFECTIVE_TRACK` in `scripts/pure_pursuit_controller.py` |
-| Wheel radius | 0.0405 m | measured with a ruler (80-82 mm diameter; CAD 92 mm is wrong) | 3.3 | same two files (`WHEEL_RADIUS`) |
+| Wheel radius | 0.0394 m | 4 floor runs of 4.5 m, 2026-12-19 (80-82 mm diameter by ruler; CAD 92 mm is wrong) | 3.3 | same two files (`WHEEL_RADIUS`) |
+| Slip the encoders cannot see | turns 1.28 deg/m left, slides 3 cm/m right | 3 floor runs, 2026-12-19; not in the simulation | 3.2 | `yaw_slip` (driver), `side_slip` (driver, Kalman filter, controller) in `config/robot_hw.yaml` |
 | Top wheel speed under load | sim: 16.5 rad/s; real: 22.0 (no-load speed, so `forward_speed` sets the speed) | assumed, 75 % of 210 rpm | 3.1 | `MAX_WHEEL_SPEED`, or parameter `max_wheel_speed` |
 | Motor stall torque | 0.44 N m | 4.5 kg cm from the motor listing | 3.1 | URDF `<limit effort>` |
 | Motor response | follows commands almost instantly | idealised | 3.4 | acceleration limits |
@@ -111,7 +112,7 @@ Do 3.1 to 3.4 with the wheels off the ground first.
 - Each wheel turns forward for a positive command; left and right not swapped.
 - Rollers form an **X seen from above**. The other arrangement barely turns.
 - With a charged and a nearly empty battery, full command, **on the floor**:
-  measure wheel speed (encoder or timed distance / 0.0405). Set
+  measure wheel speed (encoder or timed distance / 0.0394). Set
   `max_wheel_speed` about 5 % below the lower value.
 - Check that the motor driver and battery can supply four motors starting
   together (similar motors stall at 1.2 to 1.8 A each; check yours).
@@ -142,7 +143,7 @@ between the axles.
 3. **Right turn:** Enter. It turns 180 deg to face the start direction again.
 
 Out and back each give a wheel radius (`old * measured / odometry`). The sideways
-miss at B gives the side slip, gyro against encoders the yaw slip (both invisible
+miss at B gives `side_slip`, gyro against encoders `yaw_slip` (both invisible
 to the encoders; seen on the real robot on 2026-12-19). The angle between the two
 ways gives `gyro_scale` (1 deg = 8 cm); both turns then give
 `effective_track`. Results are printed and appended to
@@ -292,7 +293,7 @@ session. Keep a short log: date, battery level, values changed, result.
 |---|---|---|---|
 | Wheel speed under load [rad/s] | 16.5 | | |
 | Turn multiplier (effective_track / 0.2225) | 2.258 | | |
-| Wheel radius [m] | 0.0405 | | |
+| Wheel radius [m] | 0.0394 | 0.0394 | 2026-12-19 |
 | Camera x / z / tilt | 0.12 / 0.30 / 0.45 | | |
 | Camera horizontal FOV [rad] | 0.934 | | |
 | Lens distortion (checkerboard) | none | | |

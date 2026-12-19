@@ -16,9 +16,9 @@ Sideways is always + = left, - = right, seen from A along the line.
 
 What comes out:
   - wheel_radius, from each way: old * measured / odometry distance.
-  - side slip: the robot slides sideways while its body points straight
+  - side_slip: the robot slides sideways while its body points straight
     (uneven roller contact).  Seen at B; includes the aiming error at A.
-  - yaw slip: how much the body turns per metre while the encoders say
+  - yaw_slip: how much the body turns per metre while the encoders say
     straight.  Encoders cannot see either slip, so the heading is held with
     the gyro (checked 2026-12-19: with encoder heading the body turned 6 deg
     in 4.5 m).
@@ -244,6 +244,8 @@ def main():
     track = hw_param('md02_driver', 'effective_track')
     radius = hw_param('md02_driver', 'wheel_radius')
     scale = hw_param('mpu6050_driver', 'gyro_scale')
+    yaw_slip_now = hw_param('md02_driver', 'yaw_slip')     # already corrected by the driver
+    side_slip_now = hw_param('/**', 'side_slip')
 
     rclpy.init()
     node = FloorCalibration()
@@ -324,15 +326,15 @@ def main():
             if max(ratios) - min(ratios) > 0.02:
                 summary.append('out and back differ by more than 2 %: measure again')
             slip = math.atan2(b[1], b[0]) - out_dir
-            summary.append(f'side slip: {math.tan(slip) * 100:+.1f} cm per m, + = left '
-                           f'({math.degrees(slip):+.1f} deg; includes the aim at A)')
+            summary.append(f'side_slip: {math.tan(slip):+.3f} m per m, + = left (now '
+                           f'{side_slip_now}; includes the aim at A, 1 deg = 0.017)')
             if c is not None:
                 summary.append(f'gyro_scale: {scale * gyro_ratio:.4f} (now {scale}); '
                                'change it only if off by more than 2 %')
-        yaw_slip = [math.degrees(g * gyro_ratio - o * ratio) / (d * ratio)
+        yaw_slip = [yaw_slip_now + (g * gyro_ratio - o * ratio) / (d * ratio)
                     for g, o, d in ((out_end, out_odom, out), (back_end, back_odom, back))]
-        summary.append(f'yaw slip: {sum(yaw_slip) / 2:+.2f} deg per m, + = left '
-                       f'(out {yaw_slip[0]:+.2f}, back {yaw_slip[1]:+.2f})')
+        summary.append(f'yaw_slip: {sum(yaw_slip) / 2:+.4f} rad per m, + = left '
+                       f'(out {yaw_slip[0]:+.4f}, back {yaw_slip[1]:+.4f}; now {yaw_slip_now})')
         tracks = [track * odom * ratio / (gyro * gyro_ratio)
                   for gyro, odom in ((gyro_l, odom_l), (gyro_r, odom_r))]
         summary.append(f'effective_track: {sum(tracks) / 2:.4f} m '
