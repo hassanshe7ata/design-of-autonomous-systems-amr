@@ -37,6 +37,7 @@ import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
+from sensor_msgs.msg import Imu
 from std_msgs.msg import Int32MultiArray
 
 from i2c_device import I2CDevice
@@ -46,6 +47,8 @@ REG_POLARITY = 0x15
 REG_SPEED = 0x33
 REG_ENCODERS = 0x3C
 SPEED_SMOOTHING = 0.1       # s, low-pass of the odometry speed
+YAW_LAG = 0.12          # s, motors + gyro filter behind the command
+TRIM_LIMIT = 0.8        # rad/s the gyro may add
 
 
 def stop_motors(board: I2CDevice) -> None:
@@ -70,6 +73,13 @@ class MD02Driver(Node):
         # sliding sideways [m/m] with the body straight.
         self.yaw_slip = p('yaw_slip', 0.0).value
         self.side_slip = p('side_slip', 0.0).value
+        # Gyro yaw control while driving: trims the wheels until the body turns
+        # as asked.  With the motors at their top speed this slows the inner
+        # side by just what the turn needs.  0 = off.
+        self.yaw_kp = p('yaw_kp', 0.0).value
+        self.yaw_ki = p('yaw_ki', 0.0).value                  # 1/s
+        self.gyro, self.gyro_time = 0.0, -1e9
+        self.w_expected = self.trim = 0.0
         self.ticks = p('ticks_per_rev', 1980.0).value         # per wheel turn
         self.max_wheel = p('max_wheel_speed', 16.5).value     # rad/s
         self.accel = p('max_acceleration', 1.0).value         # m/s^2
@@ -108,6 +118,8 @@ class MD02Driver(Node):
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(
             TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', self.on_cmd, qos)
+        if self.yaw_kp or self.yaw_ki:
+            self.create_subscription(Imu, '/amr/imu', self.on_imu, qos)
         self.odom_pub = self.create_publisher(
             Odometry, '/amr/diff_drive_base_controller/odom', 10)
         self.counts_pub = self.create_publisher(Int32MultiArray, '/amr/wheel_counts', 10)
@@ -142,6 +154,21 @@ class MD02Driver(Node):
         self.target = (msg.twist.linear.x, msg.twist.angular.z)
         self.cmd_time = time.monotonic()
 
+    def on_imu(self, msg: Imu) -> None:
+        self.gyro += 0.3 * (msg.angular_velocity.z - self.gyro)   # ~30 ms
+        self.gyro_time = time.monotonic()
+
+    def yaw_control(self, now, dt) -> float:
+        """Extra turn rate [rad/s] for the wheels, from the gyro."""
+        if now - self.gyro_time > 0.1 or self.v < 0.15:    # no gyro / not driving
+            self.trim, self.w_expected = 0.0, self.w
+            return 0.0
+        # what the body should be doing now: the command after the motor lag
+        self.w_expected += min(1.0, dt / YAW_LAG) * (self.w - self.w_expected)
+        error = self.w_expected - self.gyro
+        self.trim = max(-TRIM_LIMIT, min(TRIM_LIMIT, self.trim + self.yaw_ki * error * dt))
+        return max(-TRIM_LIMIT, min(TRIM_LIMIT, self.trim + self.yaw_kp * error))
+
     def on_timer(self) -> None:
         now = time.monotonic()
         dt = max(1e-3, now - self.last_time)
@@ -158,13 +185,15 @@ class MD02Driver(Node):
         self.w += max(-self.alpha * dt, min(self.alpha * dt, w_goal - self.w))
 
         half = self.track / 2.0
-        w = self.w - self.yaw_slip * self.v                # steer against the slip
+        w = self.w - self.yaw_slip * self.v + self.yaw_control(now, dt)
         left = (self.v - w * half) / self.radius           # rad/s
         right = (self.v + w * half) / self.radius
         peak = max(abs(left), abs(right))
-        if peak > self.max_wheel:                          # keep the curvature
-            left *= self.max_wheel / peak
-            right *= self.max_wheel / peak
+        if peak > self.max_wheel:                          # steering first: slow both sides
+            turn = min(abs(right - left) / 2.0, self.max_wheel)
+            middle = math.copysign(self.max_wheel - turn, left + right)
+            turn = math.copysign(turn, right - left)
+            left, right = middle - turn, middle + turn
         wheels = (left, right, left, right)                # FL FR BL BR
         values = [0, 0, 0, 0]                              # board channels
         for speed, sign, ch in zip(wheels, self.motor_signs, self.channels):

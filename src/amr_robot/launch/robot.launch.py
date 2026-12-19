@@ -125,6 +125,7 @@ def setup(context):
             actions.append(node('pure_pursuit_controller.py', tuning, camera_yaml,
                                 hardware, {'error_topic': error_topic,
                                            'wait_for_go': flag('wait_for_go'),
+                                           'run_log': os.path.join(os.getcwd(), 'log'),
                                            'forward_speed': float(arg('forward_speed')),
                                            'finish_distance': float(arg('finish_distance'))}))
 

@@ -42,6 +42,7 @@ Signs (ROS: +angular.z = CCW = left):
 """
 
 import math
+import os
 import time
 
 from geometry_msgs.msg import TwistStamped, Vector3Stamped
@@ -75,6 +76,8 @@ STALE_TIMEOUT = 0.5     # s without lane error -> stop
 # --- end of the course (odometry travel along the lane, from go) -----
 FINISH_DISTANCE = 10.44  # m: front starts 3 cm before the lane, rear ends 3 cm after it
                          # (10 m lane + 0.372 m robot length + 2 x 3 cm)
+BRAKE = 0.8              # m/s^2 towards the finish
+BRAKE_DELAY = 0.15       # s until the robot follows the falling command
 BLIND_FROM = 8.0         # m: past this, a lost lane means "tapes ended"
 
 
@@ -119,6 +122,11 @@ class PurePursuitController(Node):
         self.stop = False
         # real robot: hold still until the operator says go (robot.sh)
         self.go = not self.declare_parameter('wait_for_go', False).value
+        # folder for a CSV of every run ('' = none)
+        self.run_log = self.declare_parameter('run_log', '').value
+        self.rows, self.state, self.measured = [], (math.nan, math.nan), (0.0, 0.0)
+        if self.run_log:
+            self.create_subscription(Vector3Stamped, '/amr/state', self.on_state, 10)
         self.error = 0.0
         self.last_error_time = None
         self.e_f = 0.0
@@ -153,6 +161,7 @@ class PurePursuitController(Node):
             fresh = time.monotonic() - self.lane_time < STALE_TIMEOUT
             self.travel += step * (math.cos(self.lane_angle) if fresh else 1.0)
         self.last_xy = xy
+        self.measured = (msg.twist.twist.linear.x, msg.twist.twist.angular.z)
         self.progress_pub.publish(Float32(data=self.travel))
         now = self.get_clock().now().nanoseconds * 1e-9
         if self.moved_at is None and self.travel > 0.01:
@@ -162,13 +171,16 @@ class PurePursuitController(Node):
             self.get_logger().info(
                 f'Finished: {self.travel:.3f} m of odometry in '
                 f'{now - self.moved_at:.1f} s (sim time)')
+            self.save_run()
 
     def on_pose(self, msg: Vector3Stamped) -> None:
         self.lane_angle, self.lane_time = msg.vector.y, time.monotonic()
 
     def approach_cap(self) -> float:
-        """Speed limit that falls to 0.1 m/s at the finish, so it stops on the mark."""
-        return max(0.1, self.finish - self.travel + 0.1)
+        """Speed limit that brakes evenly to 0.1 m/s at the finish."""
+        left = max(0.0, self.finish - self.travel)
+        late = BRAKE * BRAKE_DELAY
+        return max(0.1, math.sqrt(late ** 2 + 0.01 + 2.0 * BRAKE * left) - late)
 
     def on_stop(self, msg: Bool) -> None:
         self.stop = msg.data
@@ -176,6 +188,8 @@ class PurePursuitController(Node):
     def on_go(self, msg: Bool) -> None:
         if msg.data != self.go:
             self.get_logger().info('go' if msg.data else 'hold')
+            if not msg.data:
+                self.save_run()
         self.go = msg.data
 
     def on_timer(self) -> None:
@@ -219,9 +233,37 @@ class PurePursuitController(Node):
             speed *= self.max_wheel / wheel
             steer *= self.max_wheel / wheel
 
-        cmd.twist.linear.x = float(min(speed, self.approach_cap()))
+        cap = self.approach_cap()
+        if speed > cap:                         # same curvature while braking
+            steer *= cap / speed
+            speed = cap
+        cmd.twist.linear.x = float(speed)
         cmd.twist.angular.z = float(steer)
         self.cmd_pub.publish(cmd)
+        self.record(now, speed, steer)
+
+    def on_state(self, msg: Vector3Stamped) -> None:
+        self.state = (msg.vector.x, msg.vector.y)
+
+    def record(self, now, speed, steer) -> None:
+        if self.run_log:
+            self.rows.append((now, self.travel, self.state[0] * 100.0,
+                              math.degrees(self.state[1]), self.e_f, speed, steer,
+                              *self.measured))
+
+    def save_run(self) -> None:
+        """The run as CSV, written when it ends (not while driving)."""
+        rows, self.rows = self.rows, []
+        if not rows:
+            return
+        path = os.path.join(self.run_log, time.strftime('run_%m-%d_%H-%M-%S.csv'))
+        try:
+            with open(path, 'w') as f:
+                f.write('t,travel_m,d_cm_left,heading_deg_left,lane_error,v_cmd,w_cmd,v_wheels,w_wheels\n')
+                for r in rows:
+                    f.write(','.join(f'{x:.3f}' for x in (r[0] - rows[0][0], *r[1:])) + '\n')
+        except OSError as e:
+            self.get_logger().warn(f'run log not written: {e}')
 
 
 def main():
@@ -232,6 +274,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        node.save_run()
         node.destroy_node()
         rclpy.try_shutdown()
 

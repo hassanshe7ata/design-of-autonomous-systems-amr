@@ -22,8 +22,10 @@ md02_driver:
     yaw_slip: 0.0224          # rad per m driven, + = left: turns this much with equal wheel
                               # speeds (1.28 deg/m, 3 runs); the driver steers against it
     effective_track: 0.5025   # m, mecanum turning base (wheelbase + track)
+    yaw_kp: 0.3               # gyro yaw control while driving (0 and 0 = off)
+    yaw_ki: 2.0               # 1/s
     ticks_per_rev: 1980.0     # encoder pulses per wheel turn (turn a wheel 10x: ~19800)
-    max_acceleration: 1.0     # m/s^2
+    max_acceleration: 1.5     # m/s^2
     max_angular_acceleration: 10.0  # rad/s^2
     cmd_timeout: 0.5          # s without a command -> stop
     # Wheels in the order FL FR BL BR.  wheel_channels: board channel (M1..M4)
