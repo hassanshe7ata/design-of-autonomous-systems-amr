@@ -52,6 +52,7 @@ from ament_index_python.packages import get_package_share_directory
 
 SLOW_ANGLE = math.radians(30.0)   # slow down for the last part
 SLOW_SPEED = 0.3                  # rad/s
+TURN_TOL = math.radians(1.0)      # a turn must end this close before driving on
 SETTLE = 1.5                      # s standing still after the stop
 DRIFT_TIME = 3.0                  # s standing still before a run: gyro drift
 RATE = 20.0                       # Hz command rate
@@ -198,9 +199,26 @@ class FloorCalibration(Node):
             self.command(direction * w)
             time.sleep(1.0 / RATE)
         end = time.monotonic()
-        while time.monotonic() - end < SETTLE:      # stop and settle
-            self.command(0.0)
-            time.sleep(1.0 / RATE)
+        # It coasts past the goal (5 deg on the real robot, 2026-12-19, which
+        # put the way back 40 cm off the line): settle, then turn back slowly.
+        for _ in range(6):
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < SETTLE:
+                self.command(0.0)
+                time.sleep(1.0 / RATE)
+            error = goal - turned()
+            if abs(error) < TURN_TOL:
+                break
+            sign = math.copysign(1.0, error)
+            t0 = time.monotonic()
+            # timed, not watched: a late gyro reading would overshoot again
+            while time.monotonic() - t0 < abs(error) / SLOW_SPEED and self.alive():
+                self.command(direction * sign * SLOW_SPEED)
+                time.sleep(1.0 / RATE)
+        else:
+            self.stop()
+            raise RuntimeError(f'turn aborted: still {math.degrees(goal - turned()):+.1f} deg '
+                               'off after 6 corrections, not driving on')
         return turned(), direction * (self.angles()[1] - odom0), end - start
 
 
