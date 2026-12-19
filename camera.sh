@@ -3,6 +3,8 @@
 #   ./camera.sh [topic]       browser view: open http://<robot-ip>:8080 on the
 #                             laptop; lane status printed in this terminal
 #                             (works over plain SSH)
+#   ./camera.sh --plain       same, but only the camera picture, nothing drawn on
+#                             it; lane detection and the mission run as usual
 #   ./camera.sh gui [topic]   rqt_image_view window (needs a desktop)
 # topic: /amr/camera_debug (default, annotated lane image) or /amr/camera (raw)
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
@@ -15,5 +17,10 @@ if [ "$1" = gui ]; then
         2> >(grep -v -e QSocketNotifier -e libEGL -e MESA -e requestActivate >&2)
 fi
 
+PLAIN=false
+if [ "$1" = --plain ]; then
+    PLAIN=true; shift
+    set -- "${1:-/amr/camera}"
+fi
 TOPIC=${1:-/amr/camera_debug}
-exec ros2 run amr_robot camera_web.py --ros-args -p topic:="$TOPIC" -p port:="${PORT:-8080}"
+exec ros2 run amr_robot camera_web.py --ros-args -p topic:="$TOPIC" -p plain:=$PLAIN -p port:="${PORT:-8080}"

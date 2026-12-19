@@ -10,6 +10,9 @@ only subscribed while a browser is watching, so the lane detector draws
 nothing extra when nobody looks.  The terminal prints the lane result twice a
 second whether a browser is open or not (works over plain SSH).
 
+plain:=true (./camera.sh --plain): the camera picture only, nothing drawn on
+it.  Lane detection runs as usual and the terminal still prints its result.
+
 Vibration check: every second the terminal also prints, over the last 2 s,
 the detection rate and the jitter (standard deviation and peak-to-peak) of
 the lane center and heading, with the robot speed.  Compare standing still
@@ -50,6 +53,7 @@ class CameraWeb(Node):
     def __init__(self):
         super().__init__('camera_web')
         self.topic = self.declare_parameter('topic', '/amr/camera_debug').value
+        self.plain = self.declare_parameter('plain', False).value
         self.port = int(self.declare_parameter('port', 8080).value)
         self.viewers = 0
         self.lock = threading.Condition()
@@ -166,6 +170,9 @@ class CameraWeb(Node):
         if msg.encoding == 'rgb8':
             img = img[:, :, ::-1]
         img = np.ascontiguousarray(img)
+        if self.plain:
+            self.publish_jpeg(img)
+            return
         text = self.status_text()
         color = (0, 0, 255) if 'LOST' in text or 'NO' in text else (0, 255, 0)
         cv2.rectangle(img, (0, msg.height - 22), (msg.width, msg.height), (0, 0, 0), -1)
@@ -184,11 +191,13 @@ class CameraWeb(Node):
             def do_GET(self):
                 if self.path.startswith('/stream'):
                     return self.stream()
+                legend = '' if node.plain else (
+                    ' &mdash; white: image center, magenta: tape-coloured, '
+                    'blue: accepted tapes, yellow: lane target, red box: lost')
                 page = (f'<html><body style="margin:0;background:#222;color:#ddd;'
                         f'font-family:sans-serif"><img src="/stream" '
                         f'style="width:100%;max-width:960px;display:block"><p>'
-                        f'{node.topic} &mdash; white: image center, magenta: tape-coloured, blue: accepted tapes, '
-                        f'yellow: lane target, red box: lost</p></body></html>')
+                        f'{node.topic}{legend}</p></body></html>')
                 self.send_response(200)
                 self.send_header('Content-Type', 'text/html')
                 self.end_headers()
