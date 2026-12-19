@@ -61,10 +61,14 @@ def setup(context):
 
     actions = [LogInfo(msg=f'real robot, mode {mode}')]
     skipped = []
+    # same wheel limit for the motor driver and the controller; empty = the
+    # max_wheel_speed of robot_hw.yaml
+    limit = ({'max_wheel_speed': float(arg('max_wheel_speed'))}
+             if arg('max_wheel_speed') else {})
 
     # --- drivers ---------------------------------------------------------
     if flag('motors'):
-        actions.append(node('md02_driver.py', hardware))
+        actions.append(node('md02_driver.py', hardware, limit))
     if flag('imu'):
         actions.append(node('mpu6050_driver.py', hardware))
     if flag('ultrasonic'):
@@ -123,7 +127,7 @@ def setup(context):
         else:
             error_topic = '/amr/lane_error_filtered' if use_filter else '/amr/lane_error'
             actions.append(node('pure_pursuit_controller.py', tuning, camera_yaml,
-                                hardware, {'error_topic': error_topic,
+                                hardware, limit, {'error_topic': error_topic,
                                            'wait_for_go': flag('wait_for_go'),
                                            'forward_speed': float(arg('forward_speed')),
                                            'finish_distance': float(arg('finish_distance'))}))
@@ -175,6 +179,9 @@ def generate_launch_description():
                               description='config/tuning_<name>.yaml'),
         DeclareLaunchArgument('finish_distance', default_value='10.44',
                               description='m of odometry, then stop (course: 10.44)'),
+        DeclareLaunchArgument('max_wheel_speed', default_value='',
+                              description='rad/s, overrides robot_hw.yaml for this run '
+                                          '(16.5 = 0.76 m/s, 22 = no-load motor speed)'),
         DeclareLaunchArgument('forward_speed', default_value='0.3',
                               description='Cruise speed [m/s] (sim tuning: 0.8); '
                                           'raise step by step, SIM2REAL.md section 4'),
