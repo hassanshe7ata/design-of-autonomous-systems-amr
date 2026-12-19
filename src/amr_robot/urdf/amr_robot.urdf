@@ -4,7 +4,9 @@
   urdf.zip (meshes copied to meshes/).
   Frame "chassis": on the floor, centered between the four wheels,
   x forward, y left, z up.
-  Size 37 x 27 x 24 cm, wheel radius 4.6 cm, wheelbase 28 cm, track width (left-right wheel centres) 22.25 cm.
+  Size 37 x 27 x 23 cm (roof height measured), wheel radius 4.05 cm (measured: 80-82 mm
+  diameter; the CAD wheels are 92 mm, so their meshes are scaled in diameter and the whole
+  body sits 5.5 mm lower than in the CAD), wheelbase 28 cm, track width (left-right wheel centres) 22.25 cm.
   Mecanum rollers are modelled as one sphere per wheel with friction only
   along fdir1 (method of the gz-sim mecanum_drive example). fdir1 must be
   expressed in the chassis frame: mission1.launch.py adds that attribute,
@@ -23,93 +25,93 @@
 
   <link name="chassis">
     <inertial>
-      <origin xyz="0.0004 0 0.1128" rpy="0 0 0"/>
+      <origin xyz="0.0004 0 0.1073" rpy="0 0 0"/>
       <mass value="2.9094"/>
       <inertia ixx="0.002135" ixy="0" ixz="0" iyy="0.008861" iyz="0" izz="0.009084"/>
     </inertial>
     <visual>
-      <origin xyz="0 0 0.157" rpy="1.5707963 0 1.5707963"/>
+      <origin xyz="0 0 0.1515" rpy="1.5707963 0 1.5707963"/>
       <geometry><mesh filename="package://amr_robot/meshes/chassis_black.stl"/></geometry>
       <material name="black"/>
     </visual>
     <visual>
-      <origin xyz="0 0 0.157" rpy="1.5707963 0 1.5707963"/>
+      <origin xyz="0 0 0.1515" rpy="1.5707963 0 1.5707963"/>
       <geometry><mesh filename="package://amr_robot/meshes/chassis_blue.stl"/></geometry>
       <material name="blue_acrylic"/>
     </visual>
     <visual>  <!-- camera mast -->
-      <origin xyz="0.103 0 0.27" rpy="0 0 0"/>
-      <geometry><box size="0.012 0.03 0.06"/></geometry>
+      <origin xyz="0.103 0 0.265" rpy="0 0 0"/>
+      <geometry><box size="0.012 0.03 0.07"/></geometry>
       <material name="black"/>
     </visual>
     <collision>
-      <origin xyz="0 0 0.1345" rpy="0 0 0"/>
-      <geometry><box size="0.31 0.198 0.211"/></geometry>
+      <origin xyz="0 0 0.12675" rpy="0 0 0"/>
+      <geometry><box size="0.31 0.198 0.2065"/></geometry>
     </collision>
   </link>
 
   <link name="front_left_wheel">
     <inertial>
       <mass value="0.2006"/>
-      <inertia ixx="0.000072" ixy="0" ixz="0" iyy="0.0000887" iyz="0" izz="0.000072"/>
+      <inertia ixx="0.000058" ixy="0" ixz="0" iyy="0.0000688" iyz="0" izz="0.000058"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="1.5707963 0 1.5707963"/>
-      <geometry><mesh filename="package://amr_robot/meshes/front_left_wheel.stl"/></geometry>
+      <geometry><mesh filename="package://amr_robot/meshes/front_left_wheel.stl" scale="1 0.88 0.88"/></geometry>
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.046"/></geometry>
+      <geometry><sphere radius="0.0405"/></geometry>
     </collision>
   </link>
 
   <link name="front_right_wheel">
     <inertial>
       <mass value="0.2006"/>
-      <inertia ixx="0.000072" ixy="0" ixz="0" iyy="0.0000887" iyz="0" izz="0.000072"/>
+      <inertia ixx="0.000058" ixy="0" ixz="0" iyy="0.0000688" iyz="0" izz="0.000058"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="1.5707963 0 1.5707963"/>
-      <geometry><mesh filename="package://amr_robot/meshes/front_right_wheel.stl"/></geometry>
+      <geometry><mesh filename="package://amr_robot/meshes/front_right_wheel.stl" scale="1 0.88 0.88"/></geometry>
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.046"/></geometry>
+      <geometry><sphere radius="0.0405"/></geometry>
     </collision>
   </link>
 
   <link name="rear_left_wheel">
     <inertial>
       <mass value="0.2006"/>
-      <inertia ixx="0.000072" ixy="0" ixz="0" iyy="0.0000887" iyz="0" izz="0.000072"/>
+      <inertia ixx="0.000058" ixy="0" ixz="0" iyy="0.0000688" iyz="0" izz="0.000058"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="1.5707963 0 1.5707963"/>
-      <geometry><mesh filename="package://amr_robot/meshes/rear_left_wheel.stl"/></geometry>
+      <geometry><mesh filename="package://amr_robot/meshes/rear_left_wheel.stl" scale="1 0.88 0.88"/></geometry>
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.046"/></geometry>
+      <geometry><sphere radius="0.0405"/></geometry>
     </collision>
   </link>
 
   <link name="rear_right_wheel">
     <inertial>
       <mass value="0.2006"/>
-      <inertia ixx="0.000072" ixy="0" ixz="0" iyy="0.0000887" iyz="0" izz="0.000072"/>
+      <inertia ixx="0.000058" ixy="0" ixz="0" iyy="0.0000688" iyz="0" izz="0.000058"/>
     </inertial>
     <visual>
       <origin xyz="0 0 0" rpy="1.5707963 0 1.5707963"/>
-      <geometry><mesh filename="package://amr_robot/meshes/rear_right_wheel.stl"/></geometry>
+      <geometry><mesh filename="package://amr_robot/meshes/rear_right_wheel.stl" scale="1 0.88 0.88"/></geometry>
       <material name="black"/>
     </visual>
     <collision>
-      <geometry><sphere radius="0.046"/></geometry>
+      <geometry><sphere radius="0.0405"/></geometry>
     </collision>
   </link>
 
   <joint name="front_left_wheel_joint" type="continuous">
-    <origin xyz="0.14 0.11125 0.046" rpy="0 0 0"/>
+    <origin xyz="0.14 0.11125 0.0405" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="front_left_wheel"/>
     <axis xyz="0 1 0"/>
@@ -117,7 +119,7 @@
     <dynamics damping="0.02"/>
   </joint>
   <joint name="front_right_wheel_joint" type="continuous">
-    <origin xyz="0.14 -0.11125 0.046" rpy="0 0 0"/>
+    <origin xyz="0.14 -0.11125 0.0405" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="front_right_wheel"/>
     <axis xyz="0 1 0"/>
@@ -125,7 +127,7 @@
     <dynamics damping="0.02"/>
   </joint>
   <joint name="rear_left_wheel_joint" type="continuous">
-    <origin xyz="-0.14 0.11125 0.046" rpy="0 0 0"/>
+    <origin xyz="-0.14 0.11125 0.0405" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="rear_left_wheel"/>
     <axis xyz="0 1 0"/>
@@ -133,7 +135,7 @@
     <dynamics damping="0.02"/>
   </joint>
   <joint name="rear_right_wheel_joint" type="continuous">
-    <origin xyz="-0.14 -0.11125 0.046" rpy="0 0 0"/>
+    <origin xyz="-0.14 -0.11125 0.0405" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="rear_right_wheel"/>
     <axis xyz="0 1 0"/>
@@ -163,7 +165,8 @@
   </gazebo>
 
   <!-- ===================================================================
-       Pi camera on a 3D-printed holder above the roof: 0.30 m above the floor,
+       Pi camera on a 3D-printed holder above the roof: lens 0.30 m above the floor
+       (70 mm above the 0.23 m roof),
        pitched 0.45 rad (~26 deg) down.  Must match CAM_X, CAM_Z, CAM_PITCH
        in scripts/lane_detector.py.
        =================================================================== -->
@@ -256,7 +259,7 @@
       <ros>
         <namespace>amr</namespace>
       </ros>
-      <!-- NOTE: absolute path on purpose -- this URDF is read as plain
+      <!-- NOTE: absolute path on purpose: this URDF is read as plain
            XML (no xacro), so $(find amr_robot) would NOT be expanded and
            Gazebo would crash trying to open it as a params file. -->
       <parameters>/home/hassan-m-shehata/Desktop/Design of Autonomous Systems/project/install/amr_robot/share/amr_robot/config/amr_diff_drive.yaml</parameters>
@@ -266,7 +269,7 @@
   <!-- Front ultrasonic (HC-SR04 class), modelled as a narrow ray fan of
        about 15 deg; ultrasonic_sim.py turns /amr/scan_raw into /amr/range. -->
   <joint name="ultrasonic_joint" type="fixed">
-    <origin xyz="0.165 0 0.12" rpy="0 0 0"/>
+    <origin xyz="0.165 0 0.1145" rpy="0 0 0"/>
     <parent link="chassis"/>
     <child link="ultrasonic_link"/>
   </joint>

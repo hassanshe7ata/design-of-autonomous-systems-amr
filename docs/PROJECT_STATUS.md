@@ -47,7 +47,7 @@ controllers are in `archive/`.
 - Size 27.2 cm wide (limit 30), 37 cm long. Track width (left-right wheel
   centres) 22.25 cm, wheelbase 28 cm. About 6.4 cm to each tape.
 - Camera: Pi Camera v1.3 (53.5 deg horizontal), 0.12 m ahead of center,
-  0.30 m high (about 6 cm above the roof, needs a printed holder), 0.45 rad
+  0.30 m high (7 cm above the 23 cm roof, needs a printed holder), 0.45 rad
   down.
 
 ## Mecanum wheels and motors
@@ -61,8 +61,8 @@ controllers are in `archive/`.
   direction, fixed in the chassis frame. The launch file converts URDF to SDF
   to keep that frame. Spawning the URDF directly would not work.
 - Motors: GA25-370 with encoder, 12 V, 210 rpm, 4.5 kg cm: no-load 22.0 rad/s
-  (1.01 m/s), 0.44 N m (taken as stall torque). Assumed 16.5 rad/s usable under
-  load (0.76 m/s); pure pursuit scales speed and turn rate to stay within it.
+  (0.89 m/s), 0.44 N m (taken as stall torque). Assumed 16.5 rad/s usable under
+  load (0.67 m/s); pure pursuit scales speed and turn rate to stay within it.
 - **Measure on the real car:** turn rate (command 1 rad/s for 10 s, then new
   multiplier = old * commanded angle / measured angle), top wheel speed,
   loaded wheel radius. Friction was not measured.

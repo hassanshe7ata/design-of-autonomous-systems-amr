@@ -63,7 +63,7 @@ class MD02Driver(Node):
         self.motor_type = p('motor_type', 3).value
         self.polarity = p('encoder_polarity', 0).value
         self.reconnect_after = p('reconnect_after', 10).value   # failed cycles
-        self.radius = p('wheel_radius', 0.046).value          # m
+        self.radius = p('wheel_radius', 0.0405).value          # m
         self.track = p('effective_track', 0.5025).value       # m, turning
         self.ticks = p('ticks_per_rev', 1980.0).value         # per wheel turn
         self.max_wheel = p('max_wheel_speed', 16.5).value     # rad/s

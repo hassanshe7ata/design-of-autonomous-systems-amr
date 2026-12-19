@@ -63,7 +63,7 @@ STEER_LIMIT = 2.0       # rad/s clamp on angular.z
 WARMUP_TIME = 1.0       # s: hold zero cmd after spawn drop
 
 # --- drive limits (mecanum wheels driven as a differential robot) ----
-WHEEL_RADIUS = 0.046    # m
+WHEEL_RADIUS = 0.0405   # m, measured 81 mm diameter
 EFFECTIVE_TRACK = 0.5025  # m, wheelbase + track
 MAX_WHEEL_SPEED = 16.5  # rad/s, 210 rpm motor under load (~75 % of 22.0)
 

@@ -4,7 +4,7 @@ Default: `config/tuning_robust.yaml` (select another file with `tuning:=<name>`)
 
 ## 2026-12-05: motors GA25-370, 210 rpm (current)
 
-URDF limits 22.0 rad/s and 0.44 N m; `max_wheel_speed` 16.5 rad/s (0.76 m/s).
+URDF limits 22.0 rad/s and 0.44 N m; `max_wheel_speed` 16.5 rad/s (0.67 m/s; runs below were made with the CAD radius 0.046 m, 0.76 m/s).
 Tuning unchanged. Gazebo through the launch files:
 
 | Run | Result |

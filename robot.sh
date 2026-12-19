@@ -8,7 +8,7 @@
 #   ./robot.sh stop              set all motors to zero
 # Extra arguments go to launch/robot.launch.py, for example
 #   ./robot.sh drive camera:=none imu:=false ultrasonic:=false   motors only
-# MAX_SPEED=0.5 ./robot.sh drive    keyboard speed limit [m/s] (default 0.76 = motor top speed)
+# MAX_SPEED=0.5 ./robot.sh drive    keyboard speed limit [m/s] (default 0.89 = motor no-load speed)
 #   ./robot.sh drive camera_config:=home   home test: green tape, config/camera_home.yaml
 #                                          (default field = config/camera.yaml, black tape)
 # Launch output: log/robot_launch.log.  Field runs: start inside tmux, so a
@@ -49,7 +49,7 @@ echo "$MODE starting (log: $LOG; watch it with: tail -f $LOG) ..."
 sleep 3
 
 if [ "$MODE" = drive ]; then
-  ros2 run amr_robot keyboard_drive.py --ros-args -p max_speed:=${MAX_SPEED:-0.76}
+  ros2 run amr_robot keyboard_drive.py --ros-args -p max_speed:=${MAX_SPEED:-0.89}
 elif [ "$MODE" = calibrate ]; then
   ros2 run amr_robot floor_calibration.py
 else

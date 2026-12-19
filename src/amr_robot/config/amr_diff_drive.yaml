@@ -24,7 +24,7 @@
     left_wheel_names: ["front_left_wheel_joint", "rear_left_wheel_joint"]
     right_wheel_names: ["front_right_wheel_joint", "rear_right_wheel_joint"]
     wheel_separation: 0.2225 # m, track between left and right wheel centers
-    wheel_radius: 0.046      # m
+    wheel_radius: 0.0405     # m, measured 81 mm diameter (CAD: 92)
 
     wheel_separation_multiplier: 2.258
     left_wheel_radius_multiplier: 1.0
