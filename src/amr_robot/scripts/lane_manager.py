@@ -20,10 +20,13 @@ in the right lane.  So the states only go forward:
                   follow it, waiting for obstacle 2
     SWITCH_RIGHT  change back to the right lane, then follow it to the finish;
                   no more lane changes (pure pursuit stops at the finish)
-    IDLE          stand still, latched until restart.  Emergency: something
+    IDLE          stand still, latched until restart.  Emergency (off by
+                  default, stop_distance 0): something
                   closer than stop_distance in front while not changing lane
                   (an obstacle that was not avoided).
 
+Readings under min_distance (1 m) are dropped: the real sensor is noisy
+there.  So an obstacle is seen between min_distance and trigger_distance.
 An obstacle counts (START -> SWITCH_LEFT, SWITCH_LEFT -> SWITCH_RIGHT) when:
   - the robot has started moving (arm_travel): nothing in front before go
     counts, e.g. the operator or a box at the start;
@@ -42,7 +45,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Bool, Float32, String
 
-LANE_SPACING = 0.45    # m between lane centers (lane_detector scales it)
+LANE_SPACING = 0.42   # m between lane centers (lane_detector scales it)
 START, SWITCH_LEFT, SWITCH_RIGHT, IDLE = 'START', 'SWITCH_LEFT', 'SWITCH_RIGHT', 'IDLE'
 NEXT = {START: SWITCH_LEFT, SWITCH_LEFT: SWITCH_RIGHT}   # on an obstacle
 GOAL = {START: 0.0, SWITCH_LEFT: LANE_SPACING, SWITCH_RIGHT: 0.0}
@@ -56,7 +59,10 @@ class LaneManager(Node):
         self.length = p('change_length', 0.7).value      # m of travel
         self.min_travel = p('min_travel', 0.3).value     # m after a change
         self.confirm = p('confirm', 2).value             # readings in a row
-        self.stop_distance = p('stop_distance', 0.2).value
+        self.min_distance = p('min_distance', 1.0).value  # m, nearer = noise
+        # emergency IDLE below this; 0 = off (readings under min_distance
+        # are ignored, so it only works if set above min_distance)
+        self.stop_distance = p('stop_distance', 0.0).value
         self.stop_confirm = p('stop_confirm', 3).value   # readings in a row
         self.arm_travel = p('arm_travel', 0.05).value    # m before reacting
         self.min_gap = p('min_gap', 1.0).value           # m between obstacles
@@ -84,7 +90,8 @@ class LaneManager(Node):
         self.create_timer(0.02, self.publish)
         self.get_logger().info(
             f'Lane manager: {START} in the right lane (trigger {self.trigger} m, '
-            f'change over {self.length} m, emergency stop {self.stop_distance} m)')
+            f'ignore under {self.min_distance} m, change over {self.length} m, '
+            f'emergency stop {self.stop_distance or "off"})')
 
     # --- state machine --------------------------------------------------------
     def enter(self, state, why):
@@ -125,6 +132,10 @@ class LaneManager(Node):
     def on_obstacle(self, msg: Float32) -> None:
         distance = msg.data
         if self.state == IDLE:
+            return
+        if distance < self.min_distance:
+            # the real HC-SR04 is noisy up close: skip the reading entirely
+            # (it neither confirms nor breaks a pending trigger)
             return
         armed = self.travel >= self.arm_travel
         changing = self.progress is not None
