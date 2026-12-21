@@ -47,6 +47,7 @@ REG_POLARITY = 0x15
 REG_SPEED = 0x33
 REG_ENCODERS = 0x3C
 SPEED_SMOOTHING = 0.1       # s, low-pass of the odometry speed
+BAD_READS_RESTART = 5   # implausible encoder reads in a row before counting from them
 ASKED_LAG = 0.25        # s, wheel speed + its smoothing behind the command
 TOP_MARGIN = 0.01       # m/s asked above what is reached
 LEARN_AFTER = 0.3       # s after the launch ramp
@@ -120,6 +121,7 @@ class MD02Driver(Node):
         self.v = self.w = 0.0               # ramped command
         self.last_counts = None
         self.last_read = 0.0
+        self.bad_reads = 0                 # implausible encoder reads in a row
         self.v_meas = 0.0                  # odometry speed, smoothed
         self.w_meas = 0.0
         self.last_time = time.monotonic()
@@ -261,6 +263,18 @@ class MD02Driver(Node):
         # speed over the time between the two encoder reads (a skipped
         # cycle or timer jitter then does not show up as a speed spike)
         dt = max(1e-3, read_time - self.last_read)
+        # A corrupted I2C read (seen 2026-12-21: one step of 4 million
+        # pulses = 524 m) is dropped; the next good read counts from the
+        # last good one.  Several in a row: the counts really changed.
+        limit = 3.0 * self.max_wheel * self.ticks / (2.0 * math.pi) * dt + 100
+        if any(abs(a - b) > limit for a, b in zip(counts, self.last_counts)):
+            self.bad_reads += 1
+            self.get_logger().warn(f'encoder jump ignored ({self.bad_reads} in a row)',
+                                   throttle_duration_sec=1.0)
+            if self.bad_reads >= BAD_READS_RESTART:
+                self.last_counts, self.last_read, self.bad_reads = counts, read_time, 0
+            return
+        self.bad_reads = 0
         self.last_read = read_time
         moved = [(counts[ch] - self.last_counts[ch]) * sign * self.m_per_tick
                  for ch, sign in zip(self.channels, self.encoder_signs)]   # FL FR BL BR
