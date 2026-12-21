@@ -42,10 +42,10 @@ class HCSR04Driver(Node):
         self.max_range = p('max_range', 4.0).value
         self.fov = p('field_of_view', 0.26).value
 
-        self.handle = lgpio.gpiochip_open(chip)
-        lgpio.gpio_claim_output(self.handle, self.trigger, 0)
-        lgpio.gpio_claim_alert(self.handle, self.echo, lgpio.BOTH_EDGES)
-        self.callback = lgpio.callback(self.handle, self.echo, lgpio.BOTH_EDGES,
+        self.gpio = lgpio.gpiochip_open(chip)
+        lgpio.gpio_claim_output(self.gpio, self.trigger, 0)
+        lgpio.gpio_claim_alert(self.gpio, self.echo, lgpio.BOTH_EDGES)
+        self.callback = lgpio.callback(self.gpio, self.echo, lgpio.BOTH_EDGES,
                                        self.on_edge)
         self.rise = None
         self.width = None                # echo pulse of the last trigger [ns]
@@ -75,13 +75,13 @@ class HCSR04Driver(Node):
         self.pub.publish(msg)
 
         self.width = self.rise = None
-        lgpio.gpio_write(self.handle, self.trigger, 1)
+        lgpio.gpio_write(self.gpio, self.trigger, 1)
         time.sleep(10e-6)
-        lgpio.gpio_write(self.handle, self.trigger, 0)
+        lgpio.gpio_write(self.gpio, self.trigger, 0)
 
     def close(self) -> None:
         self.callback.cancel()
-        lgpio.gpiochip_close(self.handle)
+        lgpio.gpiochip_close(self.gpio)
 
 
 def main():
