@@ -75,6 +75,10 @@ def setup(context):
                     parameters=[REAL_TIME, *parameters], **kwargs)
 
     actions = [LogInfo(msg=f'real robot, mode {mode}')]
+    # lookahead:=X overrides config/tuning_*.yaml in all three users of it
+    look = {'lookahead': float(arg('lookahead'))} if arg('lookahead') else {}
+    if look:
+        actions.append(LogInfo(msg=f"lookahead: {look['lookahead']} m"))
     factor = float(arg('forward_speed'))
     speed = cruise_speed(factor, hardware)
     if mode != 'drive':
@@ -126,9 +130,9 @@ def setup(context):
     use_filter = has_camera and flag('imu') and flag('estimator')
     if has_camera:
         actions.append(node('lane_detector.py', tuning, camera_yaml,
-                            {'two_lane': mode == 'mission2'}))
+                            {'two_lane': mode == 'mission2'}, look))
     if use_filter:
-        actions.append(node('state_estimator.py', tuning, camera_yaml, hardware))
+        actions.append(node('state_estimator.py', tuning, camera_yaml, hardware, look))
     if flag('ultrasonic'):
         actions.append(node('obstacle_detector.py'))
 
@@ -147,7 +151,8 @@ def setup(context):
                                            'wait_for_go': flag('wait_for_go'),
                                            'run_log': os.path.join(os.getcwd(), 'log'),
                                            'forward_speed': speed,
-                                           'finish_distance': float(arg('finish_distance'))}))
+                                           'finish_distance': float(arg('finish_distance'))},
+                                look))
 
     # --- supervisor (localhost only: open it through an SSH tunnel) --------
     if flag('supervisor'):
@@ -192,6 +197,9 @@ def generate_launch_description():
                                           'off: it costs CPU the lane detector needs'),
         DeclareLaunchArgument('wait_for_go', default_value='true',
                               description='Missions: hold still until /amr/go (robot.sh console)'),
+        DeclareLaunchArgument('lookahead', default_value='',
+                              description='Look-ahead distance [m] for lane detector, Kalman '
+                                          'filter and pure pursuit (empty: tuning yaml, 0.45)'),
         DeclareLaunchArgument('tuning', default_value='robust',
                               description='config/tuning_<name>.yaml'),
         DeclareLaunchArgument('finish_distance', default_value='10.3',
