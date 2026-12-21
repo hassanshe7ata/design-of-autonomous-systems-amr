@@ -64,10 +64,11 @@ ANGLE_TOL = 0.2         # rad, max angle between the two tape lines
 LOOKAHEAD = 0.45        # m, default of the 'lookahead' parameter
 
 # --- detection ------------------------------------------------------------
-BRIGHTNESS_THRESHOLD = 60   # default of 'brightness_threshold' (camera.yaml):
+BRIGHTNESS_THRESHOLD = 100   # default of 'brightness_threshold' (camera.yaml):
                             # max channel below this = black tape
 MAX_BLOBS = 200             # more dark blobs than this: threshold too high
 MIN_X, MAX_X = 0.20, 2.80   # m, floor distance band that is searched
+                            # (MAX_X = default of 'max_distance')
 MIN_LENGTH = 0.20           # m, shortest tape segment accepted
 MAX_WIDTH = 0.20            # m, widest dark run accepted (tape is 5 cm)
 MAX_RESIDUAL = 0.02         # m, RMS distance from the fitted line
@@ -91,6 +92,9 @@ class LaneDetector(Node):
         self.cam_x = self.declare_parameter('camera_x', 0.12).value
         self.cam_z = self.declare_parameter('camera_z', 0.30).value
         self.cam_pitch = self.declare_parameter('camera_pitch', 0.45).value
+        # farthest floor distance searched: near the horizon walls, boxes and
+        # people join both tapes into one blob, which is then rejected
+        self.max_x = self.declare_parameter('max_distance', MAX_X).value
         # tape vs floor, set for the real light (docs/SIM2REAL.md 3.7)
         self.threshold = self.declare_parameter(
             'brightness_threshold', BRIGHTNESS_THRESHOLD).value
@@ -151,7 +155,7 @@ class LaneDetector(Node):
             t = np.where(rz < -1e-6, self.cam_z / -rz, np.nan)
         gx, gy = self.cam_x + t * rx, t * dy
         col = gx[:, width // 2]
-        rows = np.flatnonzero((col >= MIN_X) & (col <= MAX_X))
+        rows = np.flatnonzero((col >= MIN_X) & (col <= self.max_x))
         self.top = int(rows[0])
         self.gx, self.gy = gx[self.top:], gy[self.top:]
 
@@ -241,12 +245,19 @@ class LaneDetector(Node):
                 if abs(h1 - h2) > self.angle_tol:
                     continue
                 if abs(spacing - self.nominal) <= self.spacing_tol:
-                    pairs.append((abs(spacing - self.spacing), spacing,
-                                  0.5 * (ys[i] + ys[j]),
-                                  0.5 * (lines[i][1] + lines[j][1])))
+                    # the robot's own lane (a two-lane track has two pairs):
+                    # nearest to the last center, or at the start the pair
+                    # the robot stands between (Y beside the robot ~ 0)
+                    if self.prev_center is None:
+                        miss = abs(0.5 * (lines[i][0] + lines[j][0]))
+                    else:
+                        miss = abs(0.5 * (ys[i] + ys[j]) - self.prev_center)
+                    if miss < 0.5 * self.spacing:
+                        pairs.append((miss, spacing, 0.5 * (ys[i] + ys[j]),
+                                      0.5 * (lines[i][1] + lines[j][1])))
         if pairs:
             self.why = ''
-            _, spacing, center, slope = min(pairs)   # closest to the learned one
+            _, spacing, center, slope = min(pairs)
             self.spacing += 0.1 * (spacing - self.spacing)
             return center, slope, 2
         if len(lines) >= 2:      # explain with the two longest lines
@@ -259,7 +270,16 @@ class LaneDetector(Node):
                         f'(max {math.degrees(self.angle_tol):.0f})')
         if not lines:
             return None
-        a, b, *_ = max(lines, key=lambda line: line[2])
+        if len(lines) >= 3:             # drop lines not parallel to the tapes
+            mid = float(np.median([math.atan(b) for _, b, *_ in lines]))
+            lines = [l for l in lines
+                     if abs(math.atan(l[1]) - mid) <= self.angle_tol]
+        if self.prev_center is None:    # the tape nearest beside the robot
+            a, b, *_ = min(lines, key=lambda line: abs(line[0]))
+        else:                           # the tape nearest the last center
+            a, b, *_ = min(lines, key=lambda line: abs(
+                abs(line[0] + line[1] * self.lookahead - self.prev_center)
+                - 0.5 * self.spacing))
         half = 0.5 * self.spacing * math.hypot(1.0, b)
         y = a + b * self.lookahead
         if self.prev_center is None:
