@@ -190,14 +190,15 @@ def simulation(world, extra_bridges=()):
     # Gazebo Sim. Headless default: "-s" = server only (no GUI window);
     # "--headless-rendering" lets the camera sensor render without a
     # display. gui:=true drops "-s" so the gz GUI window opens.
-    gz_args_common = f'-r -v 1 --headless-rendering {world}'
+    # world: a file name, or a launch substitution (mission1 world:=...)
+    gz_args_common = ['-r -v 1 --headless-rendering ', world]
     gz_launch = PythonLaunchDescriptionSource(
         [PathJoinSubstitution([FindPackageShare('ros_gz_sim'), 'launch', 'gz_sim.launch.py'])])
     gz_sim_headless = IncludeLaunchDescription(
-        gz_launch, launch_arguments=[('gz_args', ['-s ', gz_args_common])],
+        gz_launch, launch_arguments=[('gz_args', ['-s ', *gz_args_common])],
         condition=UnlessCondition(LaunchConfiguration('gui')))
     gz_sim_gui = IncludeLaunchDescription(
-        gz_launch, launch_arguments=[('gz_args', [gz_args_common])],
+        gz_launch, launch_arguments=[('gz_args', gz_args_common)],
         condition=IfCondition(LaunchConfiguration('gui')))
 
     # Publishes the robot description (latched) and TF for fixed joints.

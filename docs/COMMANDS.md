@@ -22,13 +22,20 @@ ros2 launch amr_robot mission1.launch.py gui:=true
 | `follow` | `true` | with `gui:=true`, the window's camera follows the robot |
 | `follow_offset` | `"-0.45 0 0.3"` | follow camera position from the robot, `"x y z"` in m (x < 0 = behind, z = up), e.g. `"-0.3 0 0.2"` closer, `"-0.8 0 0.5"` further, `"0 0 1.5"` from above |
 | `enable_pid` | `true` | `false` = no controller (manual drive tests) |
+| `world` | `amr_world.sdf` | one lane; `two_lane_world.sdf` = the field (three tapes, two lanes) |
 | `start_x` / `start_y` / `start_yaw` | `-5.22` / `0` / `0` | spawn pose: front wheels 3 cm behind the start line (lane runs x = -5 .. +5); the robot drives at full speed up to 10.3 m of odometry, then brakes and stops past the end |
 
-Recovery from a 40 cm lateral shift:
+Mission 1 on the field's two-lane track, starting in the left lane (it keeps
+the lane it starts in):
 
 ```bash
-ros2 launch amr_robot mission1.launch.py gui:=true start_y:=0.4
+ros2 launch amr_robot mission1.launch.py gui:=true world:=two_lane_world.sdf start_y:=0.45
 ```
+
+In the one-lane world a 40 cm shift (`start_y:=0.4`) puts the robot outside
+the lane; Mission 1 then takes it for the left lane of a two-lane track and
+follows the left tape 21 cm away from it (right for the field, not for that
+world).
 
 ## Mission 2 (obstacle avoidance)
 

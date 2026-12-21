@@ -59,9 +59,12 @@ def generate_launch_description():
         *common_arguments(),
         estimator_argument(),
         supervisor_argument(),
+        DeclareLaunchArgument('world', default_value='amr_world.sdf',
+                              description='amr_world.sdf (one lane) or '
+                                          'two_lane_world.sdf (the field: three tapes)'),
         DeclareLaunchArgument('enable_pid', default_value='true',
                               description='Start the lane controller node'),
-        *simulation('amr_world.sdf'),
+        *simulation(LaunchConfiguration('world')),
         lane_detector,
         *supervisor_actions(),
         state_estimator,
