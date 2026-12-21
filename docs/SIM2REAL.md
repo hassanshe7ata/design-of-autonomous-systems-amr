@@ -278,8 +278,13 @@ they reach.  `top_speed_start` (0.74 m/s in `config/robot_hw.yaml`) is what
 | **0.55** (robot default) | 2 | **0.7 deg** | 1.7 cm | too small to measure |
 
 Same speed in all. With 0.55 it rode about 0.5 cm right of centre, and it
-recovered from a crooked start (about 10 cm, 10 deg; log not read).  The
-simulation still uses 0.45.
+recovered from a crooked start (about 10 cm, 10 deg; log not read).
+
+The simulation now matches (config/tuning_robust.yaml: look-ahead 0.55, wheels
+19.3 rad/s = 0.76 m/s).  Gazebo, 2026-12-21: straight start 10 m in 13.4 s;
+40 cm off centre within 3 cm after 2.1 s, overshoot 0.9 cm; 19 deg crooked
+within 3 cm after 1.7 s; Mission 2 at least 15 cm between body and boxes.
+Gazebo has neither the driver's gyro control nor its learned speed limit.
 
 ### I2C bus dropping out at full speed (2026-12-21)
 

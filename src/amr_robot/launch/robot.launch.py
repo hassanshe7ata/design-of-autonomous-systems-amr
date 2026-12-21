@@ -201,7 +201,7 @@ def generate_launch_description():
                               description='Look-ahead distance [m] for lane detector, Kalman '
                                           'filter and pure pursuit (robot runs 2026-12-21: 0.55 '
                                           'wobbles half as much as 0.45 at full speed; empty: '
-                                          'tuning yaml, 0.45 as in the simulation)'),
+                                          'tuning yaml, also 0.55)'),
         DeclareLaunchArgument('tuning', default_value='robust',
                               description='config/tuning_<name>.yaml'),
         DeclareLaunchArgument('finish_distance', default_value='10.3',
