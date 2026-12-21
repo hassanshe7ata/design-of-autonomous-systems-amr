@@ -228,9 +228,16 @@ the camera driver must stamp images at capture. If the robot weaves, raise
   `floor_window` 72, `max_distance` 1.5 m (walls and objects farther away
   joined both tapes into one rejected blob). Ratio 0.5-0.75 all read the lane.
   Tests on that frame (light x0.5 to x1.6, light falling off +-35 %, stronger
-  reflections, camera noise, robot +-5 cm / +-10 deg, drifting runs): lane
-  within 1.5 cm and 1.5 deg in all but one; glare spots painted on the tapes
-  gave 1.8 cm. The old fixed 60 passed 3 of 15 light cases.
+  reflections, glare spots, camera noise, robot +-5 cm / +-10 deg, drifting
+  runs): lane within 1.5 cm and 1.5 deg in all of them.
+- 18 more field frames (robot in many places and angles, up to 35 deg turned):
+  - glare splits the far tape into short pieces; pieces on one line are joined
+    (each piece >= 0.08 m, the joined tape >= 0.20 m);
+  - only lines parallel to the longest one are used (dark streaks on the wall
+    skirting are not);
+  - Mission 2 matches the lanes beside the robot, not at the lookahead point;
+  - camera_pitch 0.426 (was 0.45) makes both tapes parallel in all frames.
+  Result: lane found in 18/18 in both missions, the two missions agree.
 - Mission 1 on the two-lane track keeps the lane the robot starts in.
 - Fix exposure and white balance if the camera allows. Avoid glare on the tape,
   and use a short exposure so the lines do not blur.

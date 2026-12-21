@@ -66,10 +66,12 @@ LOOKAHEAD = 0.45        # m, default of the 'lookahead' parameter
 # --- detection ------------------------------------------------------------
 BRIGHTNESS_THRESHOLD = 100   # default of 'brightness_threshold' (camera.yaml):
                             # max channel below this = black tape
-MAX_BLOBS = 200             # more dark blobs than this: threshold too high
+MAX_BLOBS = 200             # more dark blobs (>= 30 px) than this: threshold too high
 MIN_X, MAX_X = 0.20, 2.80   # m, floor distance band that is searched
                             # (MAX_X = default of 'max_distance')
-MIN_LENGTH = 0.20           # m, shortest tape segment accepted
+MIN_LENGTH = 0.20           # m, shortest tape accepted (pieces joined)
+MIN_PIECE = 0.08            # m, shortest piece of tape (glare splits tapes)
+JOIN_DISTANCE = 0.025       # m, pieces this close to one line are one tape
 MAX_WIDTH = 0.20            # m, widest dark run accepted (tape is 5 cm)
 MAX_RESIDUAL = 0.02         # m, RMS distance from the fitted line
 INVALID_HOLD_FRAMES = 5     # frames bridged before declaring the lane lost
@@ -111,6 +113,7 @@ class LaneDetector(Node):
         self.close_kernel = cv2.getStructuringElement(
             cv2.MORPH_ELLIPSE, (max(self.mask_close, 1),) * 2)
         self.why = ''                # why the last frame found no lane
+        self.blob_warn_time = -1e9
         self.rejects = {}
         # pair check (defaults = sim-validated values)
         self.spacing_tol = self.declare_parameter('spacing_tol', SPACING_TOL).value
@@ -198,17 +201,21 @@ class LaneDetector(Node):
 
     def find_lines(self, mask):
         """Return [(a, b, length, rows, cols)] for every tape-like blob."""
-        count, labels, stats, _ = cv2.connectedComponentsWithStats(
+        _, labels, stats, _ = cv2.connectedComponentsWithStats(
             mask.astype(np.uint8))
-        if count - 1 > MAX_BLOBS:
+        # blobs worth a look (granite grains under 30 px are ignored)
+        big = np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] >= 30) + 1
+        now = self.get_clock().now().nanoseconds * 1e-9
+        if big.size > MAX_BLOBS and now - self.blob_warn_time > 5.0:
+            # own throttle: a throttled logger call still costs ~4 ms
+            self.blob_warn_time = now
             self.get_logger().warn(
-                f'{count - 1} tape-coloured blobs: brightness_threshold / '
+                f'{big.size} tape-coloured blobs: brightness_threshold / '
                 'green_margin does not fit this floor and light '
-                '(docs/SIM2REAL.md 3.7)',
-                throttle_duration_sec=5.0)
-        lines = []
+                '(docs/SIM2REAL.md 3.7)')
+        pieces = []
         self.rejects = {'short': 0, 'wide': 0, 'bent': 0}
-        for label in np.flatnonzero(stats[1:, cv2.CC_STAT_AREA] >= 30) + 1:
+        for label in big:
             # pixels of this blob, searched only inside its bounding box
             x0, y0, w, h = stats[label, :4]
             rows, cols = np.nonzero(labels[y0:y0 + h, x0:x0 + w] == label)
@@ -233,7 +240,7 @@ class LaneDetector(Node):
             if ok.any():
                 ok &= width > 0.7 * np.median(width[ok])
             x, y, urows, center, width = x[ok], y[ok], urows[ok], center[ok], width[ok]
-            if x.size < 8 or np.ptp(x) < MIN_LENGTH:
+            if x.size < 8 or np.ptp(x) < MIN_PIECE:
                 self.rejects['short'] += area_big(stats[label])
                 continue
             if np.median(width) > MAX_WIDTH:
@@ -244,11 +251,48 @@ class LaneDetector(Node):
             if residual > MAX_RESIDUAL:
                 self.rejects['bent'] += 1
                 continue
+            pieces.append([x, y, urows, center, a, b])
+        # glare on the glossy tape breaks it into pieces: join the pieces
+        # that lie on one straight line (longest first), then the joined tape
+        # must be MIN_LENGTH long
+        pieces.sort(key=lambda p: -np.ptp(p[0]))
+        tapes = []
+        for x, y, urows, center, a, b in pieces:
+            for tape in tapes:
+                ta, tb = tape[4], tape[5]
+                gap = np.abs(y - ta - tb * x).mean() / math.hypot(1.0, tb)
+                if gap < JOIN_DISTANCE:
+                    for k, more in enumerate((x, y, urows, center)):
+                        tape[k] = np.concatenate((tape[k], more))
+                    tape[5], tape[4] = np.polyfit(tape[0], tape[1], 1)
+                    break
+            else:
+                tapes.append([x, y, urows, center, a, b])
+        lines = []
+        for x, y, urows, center, a, b in tapes:
+            if np.ptp(x) < MIN_LENGTH:
+                self.rejects['short'] += 1
+                continue
+            residual = np.sqrt(np.mean((y - a - b * x) ** 2)) / math.hypot(1.0, b)
+            if residual > MAX_RESIDUAL:
+                self.rejects['bent'] += 1
+                continue
             lines.append((float(a), float(b), float(np.ptp(x)), urows, center))
         return lines
 
+    def parallel(self, lines):
+        """Only the lines parallel to the longest one: the lane tapes are
+        parallel, and the longest line is the surest tape (short dark
+        streaks, e.g. on the wall skirting, point elsewhere)."""
+        if len(lines) < 2:
+            return lines
+        ref = math.atan(max(lines, key=lambda line: line[2])[1])
+        return [line for line in lines
+                if abs(math.atan(line[1]) - ref) <= self.angle_tol]
+
     def lane_center(self, lines):
         """(center Y at the lookahead distance, slope, tapes used), or None."""
+        lines = self.parallel(lines)
         ys = [a + b * self.lookahead for a, b, *_ in lines]
         pairs = []
         self.why = (f'{len(lines)} tape lines; rejected blobs: '
@@ -286,10 +330,6 @@ class LaneDetector(Node):
                         f'(max {math.degrees(self.angle_tol):.0f})')
         if not lines:
             return None
-        if len(lines) >= 3:             # drop lines not parallel to the tapes
-            mid = float(np.median([math.atan(b) for _, b, *_ in lines]))
-            lines = [l for l in lines
-                     if abs(math.atan(l[1]) - mid) <= self.angle_tol]
         if self.prev_center is None:    # the tape nearest beside the robot
             a, b, *_ = min(lines, key=lambda line: abs(line[0]))
         else:                           # the tape nearest the last center
@@ -315,8 +355,12 @@ class LaneDetector(Node):
         """Two-lane road: like lane_center(), for the lane chosen by the shift.
 
         Returns (target center minus the shift, slope, tapes used).
+        Lanes are matched by where the tapes are beside the robot (X = 0):
+        when the robot is turned, the lookahead point slides sideways
+        (20 cm at 20 deg), the position beside the robot does not.
         """
-        ys = [a + b * self.lookahead for a, b, *_ in lines]
+        lines = self.parallel(lines)
+        ys = [a for a, *_ in lines]     # tape Y beside the robot
         found = []                      # (jump, right lane center, slope)
         for i in range(len(lines)):
             for j in range(i + 1, len(lines)):
@@ -375,7 +419,8 @@ class LaneDetector(Node):
         self.road = centers[0]
         s = min(max(self.shift / TAPE_SPACING, 0.0), 1.0)
         target = (1.0 - s) * centers[0] + s * centers[1]
-        return target - self.shift * scale, slope, max(used[round(s)], 1)
+        return (target + slope * self.lookahead - self.shift * scale, slope,
+                max(used[round(s)], 1))
 
     def on_shift(self, msg: Float32) -> None:
         self.shift = float(msg.data)
