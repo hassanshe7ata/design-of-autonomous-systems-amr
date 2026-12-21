@@ -197,9 +197,11 @@ def generate_launch_description():
                                           'off: it costs CPU the lane detector needs'),
         DeclareLaunchArgument('wait_for_go', default_value='true',
                               description='Missions: hold still until /amr/go (robot.sh console)'),
-        DeclareLaunchArgument('lookahead', default_value='',
+        DeclareLaunchArgument('lookahead', default_value='0.55',
                               description='Look-ahead distance [m] for lane detector, Kalman '
-                                          'filter and pure pursuit (empty: tuning yaml, 0.45)'),
+                                          'filter and pure pursuit (robot runs 2026-12-21: 0.55 '
+                                          'wobbles half as much as 0.45 at full speed; empty: '
+                                          'tuning yaml, 0.45 as in the simulation)'),
         DeclareLaunchArgument('tuning', default_value='robust',
                               description='config/tuning_<name>.yaml'),
         DeclareLaunchArgument('finish_distance', default_value='10.3',

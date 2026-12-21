@@ -261,23 +261,43 @@ Change one thing at a time. Keep a hand near the power switch.
 
 | | Speed | Time to 10 m |
 |---|---|---|
-| Measured 2026-12-19, battery not freshly charged | 0.70 m/s | about 15 s (estimate, only 4 m driven) |
-| Charged (guess, not measured) | 0.75 to 0.80 m/s | about 13 to 14 s |
-| Rated, no load: 210 rpm x 39.4 mm radius | 0.87 m/s | about 12 s |
+| Measured 2026-12-19, battery not freshly charged | 0.70 m/s | about 15 s |
+| **Measured 2026-12-21, charged** (6 runs, `forward_speed:=1`) | **0.76 m/s** cruise, 4 m in 5.4 s | **about 13 s** (estimate, 4.5 m driven) |
+| Rated, no load: 210 rpm x 39.4 mm radius | 0.87 m/s | not reached on the floor |
 
-To do with a full battery:
+`forward_speed:=1` = everything the motors give; the driver learns the speed
+they reach.  `top_speed_start` (0.74 m/s in `config/robot_hw.yaml`) is what
+`forward_speed` below 1 is a share of.
 
-1. Measure the battery voltage and write it down.
-2. `./robot.sh mission1 camera_config:=home ultrasonic:=false forward_speed:=1 finish_distance:=4`
-   (1 m free after the 4 m mark).
-3. Read the cruise speed: column `v_wheels` of the newest `log/run_*.csv`.
-   - Clearly above 0.70: the battery was the limit. Set `top_speed_start` in
-     `config/robot_hw.yaml` to it, so that `forward_speed:=0.5` is really half.
-   - Close to 0.87: raise `max_wheel_speed`, the software stops there.
-   - Still about 0.70: test the motor board's direct PWM mode (register 0x1F).
+### Look-ahead at full speed (2026-12-21, home track, charged)
 
-Not driven yet at full speed: the whole 10 m, and the field camera settings
-with the new camera mount.
+| `lookahead` | Runs | Heading swing (sd) | Worst off centre | Wobble |
+|---|---|---|---|---|
+| 0.45 | 4 | 1.5 deg | 2.2 cm | one cycle per 1.5 s |
+| 0.5 | 1 | 1.0 deg | 1.8 cm | 1.8 s |
+| **0.55** (robot default) | 2 | **0.7 deg** | 1.7 cm | too small to measure |
+
+Same speed in all. With 0.55 it rode about 0.5 cm right of centre, and it
+recovered from a crooked start (about 10 cm, 10 deg; log not read).  The
+simulation still uses 0.45.
+
+### I2C bus dropping out at full speed (2026-12-21)
+
+In one run at full speed the motor board (0x34) and the MPU6050 (0x68) stopped
+answering together after 3.2 m and stayed away until the motor power was
+switched off and on; they also vanish whenever the motor power is off.  Most
+likely the motor board's supply dips or resets under full current and pulls
+the shared bus down with it.  Before an earlier run one read returned a count
+4 million pulses off, which ended a mission at 2.6 m; the driver now drops such
+reads.  Not fixed in hardware yet:
+
+- steady supply for the motor board's logic, a 470-1000 uF capacitor at its
+  power input, short power wires, one solid ground with the Pi
+- I2C wires short and away from the motor wires
+- before every run: `i2cdetect -y 1` must show 34 and 68
+- when the bus is gone the software cannot stop the motors: power switch
+
+The Pi runs from a power bank: charge it before a session.
 
 If it misbehaves:
 
