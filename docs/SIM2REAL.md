@@ -263,15 +263,13 @@ the camera driver must stamp images at capture. If the robot weaves, raise
 - The change starts at 1.3 m (`trigger_distance`); the box must be detected
   reliably from at least 1.5 m. `lane_manager` logs each state change with the
   trigger distance and travel, and every ignored reading with the reason.
-- Mission 2 state machine (`lane_manager.py`, 2026-12-21): START (right lane)
-  -> SWITCH_LEFT (obstacle 1) -> SWITCH_RIGHT (obstacle 2), any state -> IDLE
-  on an emergency (3 readings under 0.2 m while not changing lane; latched).
-  It only moves forward, so it cannot flip back and forth. It ignores everything
-  before 5 cm of travel (operator or box at the start), readings that do not
-  stay at one track position (travel + distance within 0.25 m), and the box
-  just passed (needs 1.0 m past obstacle 1); the real HC-SR04 hears it ~20 deg
-  off axis. The old toggle switched before go and re-triggered every 1.5-2 m
-  on the field (up to 6 switches a run).
+- Mission 2 state machine (`lane_manager.py`, 2026-12-21, second version):
+  START -> SWITCH_LEFT -> SWITCH_RIGHT, any state -> IDLE on hold / emergency
+  stop. Field CSVs showed the HC-SR04 reading the floor at 0.65-1.0 m all the
+  time while a real box reads a steady track position, so `obstacle_detector`
+  drops readings under 1 m and takes the median of 10; the change triggers
+  under 1.5 m. A change is latched until the IMU heading is back under 5 deg
+  (Gazebo: ~1.4 m after the start, 29 deg peak), then 0.5 m before the next.
   The run CSV now has `obstacle_cm`, `lane_shift_cm`, `stop` columns.
 - One forward sensor cannot see whether the other lane is free.
 

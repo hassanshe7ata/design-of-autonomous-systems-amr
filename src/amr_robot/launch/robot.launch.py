@@ -211,7 +211,7 @@ def generate_launch_description():
                               description='Cruise speed as a share of the top speed: 1 = all '
                                           'the motors give, 0.5 = half (of top_speed_start '
                                           'in robot_hw.yaml)'),
-        DeclareLaunchArgument('trigger_distance', default_value='1.3'),
+        DeclareLaunchArgument('trigger_distance', default_value='1.5'),
         DeclareLaunchArgument('change_length', default_value='0.7'),
         OpaqueFunction(function=setup),
     ])

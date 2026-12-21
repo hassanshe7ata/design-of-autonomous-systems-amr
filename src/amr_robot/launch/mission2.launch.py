@@ -77,7 +77,7 @@ def generate_launch_description():
                               description='Left lane box, from the start line [m]'),
         DeclareLaunchArgument('obstacle_color', default_value='0.6 0.45 0.25',
                               description='Box colour "r g b" (default cardboard)'),
-        DeclareLaunchArgument('trigger_distance', default_value='1.3',
+        DeclareLaunchArgument('trigger_distance', default_value='1.5',
                               description='Change lane when an obstacle is this close [m]'),
         DeclareLaunchArgument('change_length', default_value='0.7',
                               description='Travel used for a lane change [m]'),
