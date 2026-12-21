@@ -8,7 +8,8 @@ The echo edges are timed by lgpio in the kernel (nanosecond ticks), so
 Python timing jitter does not enter the distance.
 
 The echo pin gives 5 V: use a voltage divider to 3.3 V.  Pins are BCM
-numbers.  gpio_chip: 0 on the Pi 4 and on the Pi 5 with a current kernel
+numbers: trigger GPIO11 (header pin 23), echo GPIO8 (header pin 24).  GPIO8
+is SPI0 CE0: SPI must be off (dtparam=spi=off in /boot/firmware/config.txt).  gpio_chip: 0 on the Pi 4 and on the Pi 5 with a current kernel
 (older Pi 5 kernels: 4).  Needs python3-lgpio.
 
 Parameters: config/robot_hw.yaml.
@@ -35,8 +36,8 @@ class HCSR04Driver(Node):
         super().__init__('hcsr04_driver')
         p = self.declare_parameter
         chip = p('gpio_chip', 0).value
-        self.trigger = p('trigger_pin', 23).value
-        self.echo = p('echo_pin', 24).value
+        self.trigger = p('trigger_pin', 11).value
+        self.echo = p('echo_pin', 8).value
         rate = p('rate', 15.0).value
         self.min_range = p('min_range', 0.03).value
         self.max_range = p('max_range', 4.0).value
