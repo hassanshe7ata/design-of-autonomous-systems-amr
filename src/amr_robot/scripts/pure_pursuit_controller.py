@@ -125,8 +125,13 @@ class PurePursuitController(Node):
         # folder for a CSV of every run ('' = none)
         self.run_log = self.declare_parameter('run_log', '').value
         self.rows, self.state, self.measured = [], (math.nan, math.nan), (0.0, 0.0)
+        self.obstacle, self.shift = math.inf, 0.0   # Mission 2 columns
         if self.run_log:
             self.create_subscription(Vector3Stamped, '/amr/state', self.on_state, 10)
+            self.create_subscription(Float32, '/amr/obstacle_distance', lambda m:
+                                     setattr(self, 'obstacle', m.data), 10)
+            self.create_subscription(Float32, '/amr/lane_shift', lambda m:
+                                     setattr(self, 'shift', m.data), 10)
         self.error = 0.0
         self.last_error_time = None
         self.e_f = 0.0
@@ -248,7 +253,9 @@ class PurePursuitController(Node):
         if self.run_log:
             self.rows.append((now, self.travel, self.state[0] * 100.0,
                               math.degrees(self.state[1]), self.e_f, speed, steer,
-                              *self.measured))
+                              *self.measured,
+                              min(self.obstacle, 9.99) * 100.0, self.shift * 100.0,
+                              float(self.stop)))
 
     def save_run(self) -> None:
         """The run as CSV, written when it ends (not while driving)."""
@@ -258,7 +265,8 @@ class PurePursuitController(Node):
         path = os.path.join(self.run_log, time.strftime('run_%m-%d_%H-%M-%S.csv'))
         try:
             with open(path, 'w') as f:
-                f.write('t,travel_m,d_cm_left,heading_deg_left,lane_error,v_cmd,w_cmd,v_wheels,w_wheels\n')
+                f.write('t,travel_m,d_cm_left,heading_deg_left,lane_error,v_cmd,w_cmd,'
+                        'v_wheels,w_wheels,obstacle_cm,lane_shift_cm,stop\n')
                 for r in rows:
                     f.write(','.join(f'{x:.3f}' for x in (r[0] - rows[0][0], *r[1:])) + '\n')
         except OSError as e:

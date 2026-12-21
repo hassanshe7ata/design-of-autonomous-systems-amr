@@ -253,7 +253,7 @@ ros2 param set /imu_noise gyro_noise_std 0.02
 
 `/amr/lane_error` (-1..1, NaN = lane lost), `/amr/lane_pose`, `/amr/imu`,
 `/amr/imu_raw`, `/amr/range`, `/amr/obstacle_distance`, `/amr/lane_shift`,
-`/amr/stop`, `/amr/lane_error_filtered`, `/amr/state` (offset, heading, gyro bias),
+`/amr/stop`, `/amr/lane_state` (Mission 2 state), `/amr/lane_error_filtered`, `/amr/state` (offset, heading, gyro bias),
 `/amr/diff_drive_base_controller/odom`, `/amr/ground_truth`, `/amr/camera_debug`
 
 ## Notes
