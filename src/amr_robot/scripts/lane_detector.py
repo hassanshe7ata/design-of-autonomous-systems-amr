@@ -102,6 +102,9 @@ class LaneDetector(Node):
         # follows the light; 0: fixed brightness_threshold
         self.brightness_ratio = self.declare_parameter('brightness_ratio', 0.0).value
         self.floor_level = float('nan')
+        # > 0: compare each pixel with the floor within this many pixels
+        # (glossy floor with light reflections); 0: the whole image
+        self.floor_window = int(self.declare_parameter('floor_window', 0).value)
         self.mask = None
         # > 1: close gaps up to this many pixels in the tape mask (glare)
         self.mask_close = int(self.declare_parameter('mask_close', 0).value)
@@ -178,6 +181,19 @@ class LaneDetector(Node):
                                 else self.floor_level + 0.2 * (floor - self.floor_level))
             self.threshold = int(np.clip(self.brightness_ratio * self.floor_level,
                                          15, 220))
+            if self.floor_window > 0:
+                # local floor: median over floor_window px around each pixel
+                # (on an 8x smaller image; the tape is under half the window),
+                # so light reflections and shadows move the threshold locally
+                h, w = value.shape
+                small = cv2.resize(value, (w // 8, h // 8),
+                                   interpolation=cv2.INTER_AREA)
+                k = max(3, (self.floor_window // 8) | 1)
+                local = cv2.resize(cv2.medianBlur(small, k), (w, h),
+                                   interpolation=cv2.INTER_LINEAR)
+                limit = np.clip(self.brightness_ratio * local.astype(np.float32),
+                                15, 220)
+                return value < limit
         return value < self.threshold
 
     def find_lines(self, mask):

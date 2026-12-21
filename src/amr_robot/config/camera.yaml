@@ -10,15 +10,19 @@
     camera_z: 0.30         # m, lens above the floor
     camera_pitch: 0.45     # rad, tilted down
     # Tape vs floor (lane_detector): a pixel is tape if its brightest colour
-    # channel is below brightness_ratio x floor brightness (median), which
-    # follows the light along the track.  Field (shiny granite): 0.55-0.65
-    # all work, 0.6 = threshold ~80.  brightness_ratio 0 = use the fixed
-    # brightness_threshold instead (75-85 on the field).
-    brightness_ratio: 0.6
+    # channel is below brightness_ratio x the floor brightness (median)
+    # within floor_window pixels around it.  The field is shiny granite with
+    # a bright band of ceiling-light reflections down the middle (floor
+    # 150-180 there, 110-130 at the sides), so the floor is measured locally.
+    # Field: ratio 0.5-0.75 all read the lane; 0.70 sees the tapes farthest
+    # without granite speckle.  floor_window 0 = one floor value for the
+    # whole image; brightness_ratio 0 = fixed brightness_threshold.
+    brightness_ratio: 0.70
+    floor_window: 72       # px
     brightness_threshold: 80
-    # Farthest floor distance searched [m].  Beyond ~2 m the wall, boxes and
-    # people join the tapes into one blob and Mission 1 can lock onto the
-    # other lane of the two-lane track.
+    # Farthest floor distance searched [m].  Beyond ~2 m the walls and the
+    # objects at the end of the track join the tapes into one blob and
+    # Mission 1 can lock onto the other lane of the two-lane track.
     max_distance: 1.5
     # Lane: tape spacing (centre to centre) = lane_width + tape_width.  The
     # detector learns the real spacing within +-spacing_tol of this.

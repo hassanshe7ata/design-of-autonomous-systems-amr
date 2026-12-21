@@ -217,9 +217,21 @@ the camera driver must stamp images at capture. If the robot weaves, raise
 
 ### 3.7 Light and floor
 - Run `./camera.sh` and look at the whole lane: accepted tapes are marked.
-- The detector calls a pixel tape if its brightest colour channel is below 60
-  (0 to 255). Read tape and floor pixel values under the competition light and
-  put the threshold between them.
+- The detector calls a pixel tape if its brightest colour channel is below
+  `brightness_ratio` x the floor brightness around it (`floor_window` px), or
+  below a fixed `brightness_threshold` when the ratio is 0.
+- Field (calibrated 2026-12-21 from a camera frame of the field, shiny granite
+  under ceiling lights): the reflections make a bright band down the middle
+  (floor 150-180 there, 110-130 at the sides). Tape against the local floor:
+  0.25-0.4 up to 0.6 m ahead, 0.35-0.55 at 0.6-0.9 m, 0.55-0.8 at 1-1.5 m
+  (glossy tape looks grey far away). Settings: `brightness_ratio` 0.70,
+  `floor_window` 72, `max_distance` 1.5 m (walls and objects farther away
+  joined both tapes into one rejected blob). Ratio 0.5-0.75 all read the lane.
+  Tests on that frame (light x0.5 to x1.6, light falling off +-35 %, stronger
+  reflections, camera noise, robot +-5 cm / +-10 deg, drifting runs): lane
+  within 1.5 cm and 1.5 deg in all but one; glare spots painted on the tapes
+  gave 1.8 cm. The old fixed 60 passed 3 of 15 light cases.
+- Mission 1 on the two-lane track keeps the lane the robot starts in.
 - Fix exposure and white balance if the camera allows. Avoid glare on the tape,
   and use a short exposure so the lines do not blur.
 - Check the detector keeps up: `ros2 topic hz /amr/lane_error` should match
