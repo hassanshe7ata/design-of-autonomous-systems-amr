@@ -296,6 +296,21 @@ the camera driver must stamp images at capture. If the robot weaves, raise
   The floor/stray echo rates of the field model are estimates; calibrate
   them from range_cm in the next field CSVs.
   The run CSV now has `obstacle_cm`, `lane_shift_cm`, `stop` columns.
+- Blind lane change (2026-12-22, default lane_change:=blind): during a change
+  the state estimator ignores the camera and slides the robot over on IMU +
+  encoders; afterwards the detector matches the tapes to the estimate (not to
+  the stale last camera position), which prevents the wrong-tape relock.
+  blind_above:=20 (test) makes Gazebo lose the tapes like the field:
+  lane_change:=camera stalls mid-change (3.4-3.5 m, as on the field), blind
+  and coast (backup flag, 1.5 s without camera) both finish. A false 5 cm/m
+  side slip in the estimator (7 cm error at handover) still cleared 10 cm and
+  the camera took over cleanly.
+- Speed: a lane change costs time mostly because turning takes wheel speed.
+  Gazebo, 0.2 s delay, 10 m: no boxes 13.1 s; change 1.2 m 14.4 s; 1.5 m
+  14.1 s; 1.8 m 13.9 s but only 5 cm clearance (change ended past the box).
+  Now trigger 2.3 m, change up to 1.6 m, shortened so it ends 0.4 m before
+  the box (distance corrected for the median lag), no pure pursuit slowdown
+  during the change: 14.0-14.2 s, 15-20 cm clearance at boxes 3/4/5 m.
 - One forward sensor cannot see whether the other lane is free.
 
 ## 4. Driving it, step by step

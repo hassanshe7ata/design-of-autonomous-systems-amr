@@ -48,11 +48,13 @@ ros2 launch amr_robot mission2.launch.py gui:=true
 | `obstacle1_distance` / `obstacle2_distance` | `4.0` / `8.0` | box front faces from the start line [m] |
 | `obstacles` | `true` | `false` = empty road |
 | `obstacle_color` | `0.6 0.45 0.25` | box colour |
-| `trigger_distance` | `2.0` | change lane when the filtered ultrasonic (readings under 1 m dropped, median of 10) is closer than this [m] |
+| `trigger_distance` | `2.3` | change lane when the filtered ultrasonic (readings under 1 m dropped, median of 10) is closer than this [m] |
 | `ultrasonic_model` | `field` | `field`: like the real HC-SR04 on the granite (+-20 deg cone, floor echoes 0.65-1.0 m, stray echoes 1.5-2.5 m); `ideal`: narrow and clean |
 | `ultrasonic_window` | `10` | median of this many readings (also on the robot) |
 | `cmd_delay` | `0.0` | delay every pure pursuit command [s]; `0.2` makes Gazebo overshoot like the real robot (39 deg with the old 0.7 m change, field 32-45) |
-| `change_length` | `1.2` | travel used for a lane change [m] |
+| `change_length` | `1.6` | longest travel used for a lane change [m]; shorter after a late trigger (each change ends 0.4 m before the box) |
+| `lane_change` | `blind` | `blind`: lane change on IMU + encoders, camera ignored during it; `coast`: camera used, up to 1.5 s without it; `camera`: as before (also on the robot) |
+| `blind_above` | `0.0` | test: camera finds no lane while turned more than this [deg] to the tapes (the real camera loses them at 30-45); `20` reproduces the field failure with `lane_change:=camera` |
 | `enable_control` | `true` | `false` = no pure pursuit |
 
 `gui`, `tuning`, `estimator` and `start_*` work as in Mission 1. Measure a run (pass the

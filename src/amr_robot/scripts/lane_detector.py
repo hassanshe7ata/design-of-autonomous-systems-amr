@@ -51,7 +51,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
-from std_msgs.msg import Float32
+from std_msgs.msg import Bool, Float32
 
 # Camera pose and field of view: parameters from config/camera.yaml
 # (camera_hfov, camera_x, camera_z, camera_pitch).
@@ -130,8 +130,19 @@ class LaneDetector(Node):
         self.nominal = (self.declare_parameter('lane_width', 0.40).value
                         + self.declare_parameter('tape_width', 0.05).value)
         self.spacing = self.nominal  # tape spacing as measured
+        # two-lane: during a lane change and after losing the lane, match
+        # the tapes to where the state estimator (IMU + encoders) puts the
+        # road, not to where the camera saw it last (stale after a turn)
+        self.estimate = None         # (right lane center Y, time) from /amr/state
+        self.changing = False
+        # simulation test only: no lane while the tapes are turned more than
+        # this [deg] (the real camera loses them at 30-45 deg); 0 = off
+        self.blind_above = math.radians(self.declare_parameter('blind_above', 0.0).value)
         if self.two_lane:
             self.create_subscription(Float32, '/amr/lane_shift', self.on_shift, 10)
+            self.create_subscription(Vector3Stamped, '/amr/state', self.on_state, 10)
+            self.create_subscription(Bool, '/amr/lane_changing', lambda m:
+                                     setattr(self, 'changing', m.data), 10)
         self.gx = None               # per-pixel floor coordinates
         self.gy = None
         self.top = 0                 # first image row searched
@@ -385,6 +396,8 @@ class LaneDetector(Node):
         if not found:
             return None
         jump, road, slope = min(found)
+        if self.blind_above and abs(math.atan(slope)) > self.blind_above:
+            return None                 # simulation test: camera blinded
         if jump > TRACK_GATE and self.invalid_count < REACQUIRE_FRAMES:
             return None
 
@@ -425,6 +438,11 @@ class LaneDetector(Node):
     def on_shift(self, msg: Float32) -> None:
         self.shift = float(msg.data)
 
+    def on_state(self, msg: Vector3Stamped) -> None:
+        d, theta = msg.vector.x, msg.vector.y       # robot from the right lane
+        self.estimate = (-d / math.cos(theta),
+                         msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9)
+
     def on_image(self, msg: Image) -> None:
         if msg.encoding not in ('rgb8', 'bgr8'):
             self.get_logger().warn(f'unexpected encoding {msg.encoding}',
@@ -442,6 +460,11 @@ class LaneDetector(Node):
                                     self.close_kernel).astype(bool)
         self.mask = mask
         lines = self.find_lines(mask)
+        if (self.two_lane and self.estimate is not None
+                and (self.changing or self.invalid_count > INVALID_HOLD_FRAMES)):
+            t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+            if abs(t - self.estimate[1]) < 0.3:
+                self.road = self.estimate[0]
         found = (self.road_center(lines) if self.two_lane
                  else self.lane_center(lines))
 

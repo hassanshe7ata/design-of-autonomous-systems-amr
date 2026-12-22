@@ -94,6 +94,12 @@ class PurePursuitController(Node):
         self.focal_px = CX / math.tan(hfov / 2.0)                 # ~635
         self.speed = self.declare_parameter('forward_speed', FORWARD_SPEED).value
         self.slowdown = self.declare_parameter('slowdown', SLOWDOWN).value
+        # Mission 2: no slowdown while a lane change is driven (/amr/lane_changing):
+        # the turn already takes wheel speed; Gazebo 0.15 s faster, same clearance
+        self.change_slowdown = self.declare_parameter('change_slowdown', 0.0).value
+        self.changing = False
+        self.create_subscription(Bool, '/amr/lane_changing', lambda m:
+                                 setattr(self, 'changing', m.data), 10)
         self.steer_limit = self.declare_parameter('steer_limit', STEER_LIMIT).value
 
         # sideways slide per metre, + = left (robot_hw.yaml): aim from the
@@ -245,7 +251,8 @@ class PurePursuitController(Node):
         steer = (2.0 * v_now * math.sin(bearing)) / self.lookahead
         steer = max(-self.steer_limit, min(self.steer_limit, steer))
 
-        speed = self.speed * (1.0 - self.slowdown * abs(self.e_f))
+        slowdown = self.change_slowdown if self.changing else self.slowdown
+        speed = self.speed * (1.0 - slowdown * abs(self.e_f))
 
         speed = max(0.0, speed)
 

@@ -29,6 +29,18 @@ not to the road.
     /amr/state                geometry_msgs/Vector3Stamped (d, theta, bias)
 
 If the IMU stops, the camera's lane error is passed through unchanged.
+
+Mission 2 lane changes (parameter lane_change; /amr/lane_changing from
+lane_manager.py is true while one is driven):
+    blind   (default) the camera is ignored during the change: the robot
+            slides to the other lane on IMU + encoders alone (the target comes
+            from /amr/lane_shift, measured from where the camera last put the
+            robot).  At 30-45 deg the real camera loses the tapes and relocks
+            on the wrong one; blind, that cannot disturb the change.  After it,
+            the camera takes over again, matched to the estimate.
+    coast   the camera is used, and while changing the estimate carries on
+            for up to CHANGE_COAST s without it (instead of coast_time)
+    camera  as before: the camera is used, coast_time also while changing
 """
 
 import collections
@@ -40,7 +52,7 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from sensor_msgs.msg import Imu
-from std_msgs.msg import Float32
+from std_msgs.msg import Bool, Float32
 
 
 H_LANE = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
@@ -48,6 +60,7 @@ CHI2_GATE = 13.8        # 99.9 % for 2 measurements
 MAX_REJECTS = 10        # outliers in a row before trusting the camera again
 HISTORY = 1.0           # s of IMU data kept for delayed images
 IMU_TIMEOUT = 0.3       # s
+CHANGE_COAST = 1.5      # s without camera while changing, lane_change:=coast
 
 
 class LaneKalman:
@@ -145,6 +158,10 @@ class StateEstimator(Node):
         self.lookahead = p('lookahead', 0.45).value   # from config/tuning_*.yaml
         self.tan_half_fov = math.tan(p('camera_hfov', 0.934).value / 2.0)  # camera.yaml
         self.coast = p('coast_time', 0.4).value       # s without camera
+        self.mode = p('lane_change', 'blind').value   # blind / coast / camera
+        if self.mode not in ('blind', 'coast', 'camera'):
+            raise ValueError(f'lane_change:={self.mode}: use blind, coast or camera')
+        self.changing = False
         self.filter = LaneKalman(
             p('sigma_d', 0.02).value, p('sigma_theta', 0.04).value,
             p('q_d', 0.02).value, p('q_theta', 0.015).value,
@@ -159,9 +176,11 @@ class StateEstimator(Node):
         self.create_subscription(Vector3Stamped, '/amr/lane_pose', self.on_lane, 10)
         self.create_subscription(Imu, '/amr/imu', self.on_imu, 50)
         self.create_subscription(Float32, '/amr/lane_shift', self.on_shift, 10)
+        self.create_subscription(Bool, '/amr/lane_changing', self.on_changing, 10)
         self.create_subscription(
             Odometry, '/amr/diff_drive_base_controller/odom', self.on_odom, 10)
-        self.get_logger().info('Kalman filter started (camera + IMU + encoders)')
+        self.get_logger().info('Kalman filter started (camera + IMU + encoders), '
+                               f'lane change: {self.mode}')
 
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
@@ -172,11 +191,22 @@ class StateEstimator(Node):
     def on_shift(self, msg: Float32) -> None:
         self.shift = msg.data
 
+    def on_changing(self, msg: Bool) -> None:
+        if self.changing and not msg.data and self.mode == 'blind':
+            # change done: the camera has coast_time from now to come back
+            self.filter.last_lane = max(self.filter.last_lane, self.filter.t or 0.0)
+        self.changing = msg.data
+
     def on_imu(self, msg: Imu) -> None:
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         self.filter.predict(t, self.v, msg.angular_velocity.z)
         ready = self.filter.ready
-        lost = not ready or t - self.filter.last_lane > self.coast
+        coast = self.coast
+        if self.changing and self.mode == 'blind':
+            coast = math.inf                # the camera is not used
+        elif self.changing and self.mode == 'coast':
+            coast = CHANGE_COAST
+        lost = not ready or t - self.filter.last_lane > coast
         error = math.nan if lost else self.filter.lane_error(
             self.lookahead, self.tan_half_fov, self.shift)
         self.error_pub.publish(Float32(data=error))
@@ -189,6 +219,8 @@ class StateEstimator(Node):
 
     def on_lane(self, msg: Vector3Stamped) -> None:
         t = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if self.changing and self.mode == 'blind' and self.filter.ready:
+            return                          # blind lane change
         lane_y, lane_angle = msg.vector.x, msg.vector.y
         self.filter.update_lane(t, -lane_y * math.cos(lane_angle), -lane_angle,
                                 int(msg.vector.z))

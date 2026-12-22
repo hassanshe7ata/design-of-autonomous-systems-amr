@@ -77,10 +77,11 @@ def generate_launch_description():
                               description='Left lane box, from the start line [m]'),
         DeclareLaunchArgument('obstacle_color', default_value='0.6 0.45 0.25',
                               description='Box colour "r g b" (default cardboard)'),
-        DeclareLaunchArgument('trigger_distance', default_value='2.0',
+        DeclareLaunchArgument('trigger_distance', default_value='2.3',
                               description='Change lane when an obstacle is this close [m]'),
-        DeclareLaunchArgument('change_length', default_value='1.2',
-                              description='Travel used for a lane change [m]'),
+        DeclareLaunchArgument('change_length', default_value='1.6',
+                              description='Longest travel used for a lane change [m] '
+                                          '(shorter after a late trigger)'),
         DeclareLaunchArgument('ultrasonic_model', default_value='field',
                               description='field: real HC-SR04 on the granite '
                                           '(+-20 deg cone, floor and stray echoes); '
@@ -90,6 +91,14 @@ def generate_launch_description():
         DeclareLaunchArgument('cmd_delay', default_value='0.0',
                               description='Delay of every pure pursuit command [s]: '
                                           'mimics the real robot overshooting in turns'),
+        DeclareLaunchArgument('lane_change', default_value='blind',
+                              description='blind: lane change on IMU + encoders, camera '
+                                          'ignored; coast: camera, 1.5 s without it '
+                                          'allowed; camera: as before'),
+        DeclareLaunchArgument('blind_above', default_value='0.0',
+                              description='Test: camera finds no lane while turned more '
+                                          'than this [deg] to the tapes (real camera: '
+                                          '30-45); 0 = off'),
         estimator_argument(),
         supervisor_argument(),
         DeclareLaunchArgument('enable_control', default_value='true',
@@ -98,7 +107,8 @@ def generate_launch_description():
             '/amr/scan_raw@sensor_msgs/msg/LaserScan[gz.msgs.LaserScan']),
         OpaqueFunction(function=spawn_obstacles),
         *supervisor_actions(),
-        node('lane_detector.py', tuning, camera, {'two_lane': True}),
+        node('lane_detector.py', tuning, camera, {'two_lane': True,
+                                                  'blind_above': number('blind_above')}),
         node('ultrasonic_sim.py', {'model': LaunchConfiguration('ultrasonic_model')}),
         node('obstacle_detector.py', {'window': ParameterValue(
             LaunchConfiguration('ultrasonic_window'), value_type=int)}),
@@ -107,6 +117,7 @@ def generate_launch_description():
             'change_length': number('change_length'),
         }),
         node('state_estimator.py', tuning, camera,
+             {'lane_change': LaunchConfiguration('lane_change')},
              condition=IfCondition(LaunchConfiguration('estimator'))),
         node('pure_pursuit_controller.py', tuning, camera,
              {'error_topic': error_topic(), 'output_delay': number('cmd_delay')},

@@ -138,7 +138,8 @@ def setup(context):
         actions.append(node('lane_detector.py', tuning, camera_yaml,
                             {'two_lane': lane_manager}, look))
     if use_filter:
-        actions.append(node('state_estimator.py', tuning, camera_yaml, hardware, look))
+        actions.append(node('state_estimator.py', tuning, camera_yaml, hardware, look,
+                            {'lane_change': arg('lane_change')}))
     if flag('ultrasonic'):
         actions.append(node('obstacle_detector.py',
                             {'window': int(arg('ultrasonic_window'))}))
@@ -204,6 +205,10 @@ def generate_launch_description():
                                           'manager (two-lane detector) for debugging'),
         DeclareLaunchArgument('estimator', default_value='true',
                               description='Kalman filter (needs camera and IMU)'),
+        DeclareLaunchArgument('lane_change', default_value='blind',
+                              description='Mission 2 lane change. blind: IMU + encoders '
+                                          'only, camera ignored during the change; coast: '
+                                          'camera, up to 1.5 s without it; camera: as before'),
         DeclareLaunchArgument('supervisor', default_value='false',
                               description='Supervisor + rosbridge 9090 + page 8000 (localhost); '
                                           'off: it costs CPU the lane detector needs'),
@@ -223,7 +228,7 @@ def generate_launch_description():
                               description='Cruise speed as a share of the top speed: 1 = all '
                                           'the motors give, 0.5 = half (of top_speed_start '
                                           'in robot_hw.yaml)'),
-        DeclareLaunchArgument('trigger_distance', default_value='2.0'),
-        DeclareLaunchArgument('change_length', default_value='1.2'),
+        DeclareLaunchArgument('trigger_distance', default_value='2.3'),
+        DeclareLaunchArgument('change_length', default_value='1.6'),
         OpaqueFunction(function=setup),
     ])
