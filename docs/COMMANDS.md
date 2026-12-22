@@ -249,6 +249,25 @@ ros2 param set /imu_noise gyro_bias 0.02        # rad/s, heading drift
 ros2 param set /imu_noise gyro_noise_std 0.02
 ```
 
+## Debugging Mission 2 live (drive mode)
+
+`./robot.sh drive` also runs the lane manager and the two-lane detector
+(`lane_manager:=false` turns them off). Push the robot by keyboard toward a
+box and watch the state machine, in a second terminal (`source env.sh`):
+
+```bash
+ros2 topic echo /amr/lane_state                  # START / SWITCH_LEFT / SWITCH_RIGHT / IDLE
+ros2 topic echo /amr/obstacle_distance           # filtered distance (9.99 = nothing)
+ros2 topic echo /amr/range                       # raw sensor
+ros2 param set /lane_manager trigger_distance 1.8    # write 2.0, not 2
+ros2 param set /lane_manager change_length 1.4
+ros2 param set /obstacle_detector window 6
+ros2 param set /obstacle_detector min_distance 0.8
+ros2 service call /lane_manager/reset std_srvs/srv/Trigger   # back to START
+```
+Live changes last until the launch ends; put good values on the command line
+(`./robot.sh mission2 trigger_distance:=1.8`) or in robot.launch.py.
+
 ## Useful topics
 
 `/amr/lane_error` (-1..1, NaN = lane lost), `/amr/lane_pose`, `/amr/imu`,

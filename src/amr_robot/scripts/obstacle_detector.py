@@ -17,6 +17,7 @@ import math
 import statistics
 
 import rclpy
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from sensor_msgs.msg import Range
 from std_msgs.msg import Float32
@@ -33,6 +34,22 @@ class ObstacleDetector(Node):
         self.readings = collections.deque(maxlen=window)
         self.pub = self.create_publisher(Float32, '/amr/obstacle_distance', 10)
         self.create_subscription(Range, '/amr/range', self.on_range, 10)
+        # live: ros2 param set /obstacle_detector window 6
+        #       ros2 param set /obstacle_detector min_distance 0.8
+        self.add_on_set_parameters_callback(self.on_params)
+
+    def on_params(self, params):
+        for p in params:
+            if p.name == 'window':
+                if p.value < 1:
+                    return SetParametersResult(successful=False, reason='window >= 1')
+                self.readings = collections.deque(self.readings, maxlen=p.value)
+            elif p.name == 'min_distance':
+                self.min_distance = p.value
+            else:
+                continue
+            self.get_logger().info(f'{p.name} set to {p.value}')
+        return SetParametersResult(successful=True)
 
     def on_range(self, msg: Range) -> None:
         valid = (math.isfinite(msg.range) and msg.range < msg.max_range

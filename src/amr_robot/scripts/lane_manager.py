@@ -23,6 +23,29 @@ Latch: a lane change is finished only when change_length is driven AND the
 heading is back along the lane (|heading| < 5 deg, from the IMU); then
 REARM more metres before the next obstacle can count, so the box just
 passed cannot trigger again.  Nothing counts before the robot moves.
+
+Parameters (both can be changed while running, see below):
+
+  trigger_distance [m]  WHEN to change lane.  The filtered ultrasonic distance
+                        to the box ahead, measured from the sensor; the change
+                        starts as soon as it reads less than this.  Bigger =
+                        the change starts earlier, farther from the box.
+                        Default 2.0 m.
+  change_length [m]     HOW SHARP the change is.  The lane target slides from
+                        one lane to the other (0.42 m sideways) over this much
+                        travel.  Shorter = sharper turn (0.7 m turned the real
+                        robot to 32-45 deg and the camera lost the tapes);
+                        longer = gentler, but needs more room before the box,
+                        so raise trigger_distance with it.  Default 1.2 m.
+                        Rule of thumb: trigger_distance >= change_length + 0.8.
+
+Debugging live (e.g. in ./robot.sh drive, pushing the robot by keyboard):
+  ros2 topic echo /amr/lane_state              # START / SWITCH_LEFT / ...
+  ros2 topic echo /amr/obstacle_distance       # what the state machine sees
+  ros2 param set /lane_manager trigger_distance 1.8
+  ros2 param set /lane_manager change_length 1.4
+  ros2 service call /lane_manager/reset std_srvs/srv/Trigger   # back to START
+The state changes are also in the launch output ("START -> SWITCH_LEFT ...").
 """
 
 import math
@@ -31,7 +54,9 @@ from geometry_msgs.msg import Vector3Stamped
 from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.qos import DurabilityPolicy, QoSProfile
+from std_srvs.srv import Trigger
 from std_msgs.msg import Bool, Float32, String
 
 LANE_SPACING = 0.42     # m between lane centers
@@ -50,16 +75,13 @@ class LaneManager(Node):
         self.trigger = self.declare_parameter('trigger_distance', 2.0).value  # m
         self.length = self.declare_parameter('change_length', 1.2).value      # m
 
-        self.state = START
-        self.shift = 0.0
-        self.from_shift = 0.0
-        self.changing = False
-        self.driven = 0.0               # travel inside the current change
         self.travel = 0.0               # path length since start
-        self.armed_at = ARM             # travel from which an obstacle counts
         self.heading = None             # rad, None = no /amr/state
         self.position = None
         self.go = None
+        self.reset()
+        self.add_on_set_parameters_callback(self.on_params)
+        self.create_service(Trigger, '~/reset', self.on_reset)
 
         self.shift_pub = self.create_publisher(Float32, '/amr/lane_shift', 10)
         self.stop_pub = self.create_publisher(Bool, '/amr/stop', 10)
@@ -73,6 +95,37 @@ class LaneManager(Node):
         self.create_timer(0.02, self.publish)
         self.get_logger().info(f'Lane manager: {START} (trigger {self.trigger} m, '
                                f'change over {self.length} m)')
+
+    def reset(self):
+        """Back to START in the right lane; obstacles count after ARM more travel."""
+        self.state = START
+        self.shift = 0.0
+        self.from_shift = 0.0
+        self.changing = False
+        self.driven = 0.0               # travel inside the current change
+        self.armed_at = self.travel + ARM   # travel from which an obstacle counts
+
+    def on_params(self, params):
+        for p in params:
+            if p.name in ('trigger_distance', 'change_length'):
+                if not isinstance(p.value, (int, float)) or p.value <= 0:
+                    return SetParametersResult(successful=False,
+                                               reason=f'{p.name} must be > 0 (metres)')
+        for p in params:
+            if p.name == 'trigger_distance':
+                self.trigger = float(p.value)
+            elif p.name == 'change_length':
+                self.length = float(p.value)
+            else:
+                continue
+            self.get_logger().info(f'{p.name} set to {p.value} m')
+        return SetParametersResult(successful=True)
+
+    def on_reset(self, request, response):
+        self.get_logger().info(f'{self.state} -> {START} at {self.travel:.2f} m: reset')
+        self.reset()
+        response.success, response.message = True, 'state START, right lane'
+        return response
 
     def enter(self, state, why):
         self.get_logger().info(f'{self.state} -> {state} at {self.travel:.2f} m: {why}')

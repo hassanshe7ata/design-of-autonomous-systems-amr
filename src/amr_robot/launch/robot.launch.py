@@ -12,7 +12,9 @@ Device switches, to test one thing at a time:
 
 Lane detector runs when there is a camera, the Kalman filter when there are
 a camera and the IMU (estimator:=false turns it off).  drive starts no
-controller; the keyboard runs in robot.sh.  In the missions pure pursuit
+controller; the keyboard runs in robot.sh.  drive also runs the Mission 2
+lane manager and the two-lane detector (lane_manager:=false for one lane),
+to debug the state machine at walking speed (see lane_manager.py).  In the missions pure pursuit
 waits for /amr/go, sent by the console in robot.sh (Enter).  The same nodes and topics as
 mission1/mission2.launch.py, with use_sim_time false and the parameters of
 config/robot_hw.yaml.
@@ -128,16 +130,20 @@ def setup(context):
     # --- perception --------------------------------------------------------
     has_camera = camera != 'none'
     use_filter = has_camera and flag('imu') and flag('estimator')
+    # lane manager: always in mission2; in drive too (to watch the state
+    # machine while pushing the robot by keyboard), unless lane_manager:=false
+    lane_manager = mode == 'mission2' or (
+        mode == 'drive' and flag('ultrasonic') and flag('lane_manager'))
     if has_camera:
         actions.append(node('lane_detector.py', tuning, camera_yaml,
-                            {'two_lane': mode == 'mission2'}, look))
+                            {'two_lane': lane_manager}, look))
     if use_filter:
         actions.append(node('state_estimator.py', tuning, camera_yaml, hardware, look))
     if flag('ultrasonic'):
         actions.append(node('obstacle_detector.py'))
 
     # --- control -------------------------------------------------------------
-    if mode == 'mission2':
+    if lane_manager:
         actions.append(node('lane_manager.py', {
             'trigger_distance': float(arg('trigger_distance')),
             'change_length': float(arg('change_length'))}))
@@ -190,6 +196,9 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_sensor_mode', default_value='1296:972',
                               description='libcamera sensor mode "width:height" (OV5647: '
                                           '1296:972 full view; 640:480 failed on our module)'),
+        DeclareLaunchArgument('lane_manager', default_value='true',
+                              description='drive mode: also run the Mission 2 lane '
+                                          'manager (two-lane detector) for debugging'),
         DeclareLaunchArgument('estimator', default_value='true',
                               description='Kalman filter (needs camera and IMU)'),
         DeclareLaunchArgument('supervisor', default_value='false',
