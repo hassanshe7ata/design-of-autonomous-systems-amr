@@ -224,7 +224,7 @@ def generate_launch_description():
         DeclareLaunchArgument('finish_distance', default_value='10.3',
                               description='full speed for this many m of odometry along the '
                                           'lane, then brake (~0.35 m) and stop for good'),
-        DeclareLaunchArgument('forward_speed', default_value='0.4',
+        DeclareLaunchArgument('forward_speed', default_value='1.0',
                               description='Cruise speed as a share of the top speed: 1 = all '
                                           'the motors give, 0.5 = half (of top_speed_start '
                                           'in robot_hw.yaml)'),

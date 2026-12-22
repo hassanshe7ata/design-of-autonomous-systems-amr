@@ -169,7 +169,7 @@ the emergency stop.
 | `estimator` | `true` | Kalman filter (only with camera and IMU) |
 | `supervisor` | `false` | supervisor, rosbridge, page (localhost only); off by default, it takes CPU from the lane detector. Monitor with `ros2 topic echo/hz` over SSH instead |
 | `wait_for_go` | `true` | missions: pure pursuit holds still until Enter in the console |
-| `forward_speed` | `0.4` | mission cruise speed as a share of the top speed: `1` = all the motors give, `0.5` = half. Below 1 it is a share of `top_speed_start` (0.74 m/s, `config/robot_hw.yaml`) |
+| `forward_speed` | `1.0` | mission cruise speed as a share of the top speed: `1` = all the motors give, `0.5` = half. Below 1 it is a share of `top_speed_start` (0.74 m/s, `config/robot_hw.yaml`) |
 | `lookahead` | `0.55` | look-ahead distance [m] for lane detector, Kalman filter and pure pursuit; the simulation uses the same 0.55 (`config/tuning_robust.yaml`) |
 | `tuning`, `trigger_distance`, `change_length` | as in simulation | |
 
