@@ -277,6 +277,12 @@ the camera driver must stamp images at capture. If the robot weaves, raise
   it. Now trigger 2.0 m + change 1.2 m: Gazebo peak 24 deg, boxes cleared by
   13-16 cm, also with boxes 2.5 m apart (field: about 2.9 m). The sensor
   tracks a box from about 2.3 m on the field.
+- The median filter alone is not enough at 2.0 m: in 3 of 6 field runs
+  echoes at 1.8-2.0 m would have triggered 0.6-1.6 m early. Now a reading
+  only counts if travel + distance - speed x 0.3 s (median lag) is within
+  1.3 m of the expected box (4 m, 8 m; boxes are placed +-1 m). Gazebo:
+  boxes at 3.0/3.2/4.0/4.8/5.0 m (second 4 m later) all cleared by 12-16 cm,
+  position estimate within 0.12 m.
   The run CSV now has `obstacle_cm`, `lane_shift_cm`, `stop` columns.
 - One forward sensor cannot see whether the other lane is free.
 

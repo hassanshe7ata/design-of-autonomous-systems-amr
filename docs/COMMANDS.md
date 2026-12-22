@@ -261,10 +261,17 @@ ros2 topic echo /amr/obstacle_distance           # filtered distance (9.99 = not
 ros2 topic echo /amr/range                       # raw sensor
 ros2 param set /lane_manager trigger_distance 1.8    # write 2.0, not 2
 ros2 param set /lane_manager change_length 1.4
+ros2 param set /lane_manager obstacle1_at 4.0        # box 1 along the track [m]
+ros2 param set /lane_manager obstacle2_at 8.0        # box 2
+ros2 param set /lane_manager position_tolerance 1.3  # +- around them
 ros2 param set /obstacle_detector window 6
 ros2 param set /obstacle_detector min_distance 0.8
-ros2 service call /lane_manager/reset std_srvs/srv/Trigger   # back to START
+ros2 service call /lane_manager/reset std_srvs/srv/Trigger   # back to START, travel 0 here
 ```
+A reading only counts when travel + distance puts the object near the box
+expected next (4 m, then 8 m, +-1.3 m); others are logged as `ignored`.
+In drive tests put the robot on the start line and reset, so travel counts
+from there.
 Live changes last until the launch ends; put good values on the command line
 (`./robot.sh mission2 trigger_distance:=1.8`) or in robot.launch.py.
 

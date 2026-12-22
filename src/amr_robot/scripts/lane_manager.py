@@ -38,13 +38,22 @@ Parameters (both can be changed while running, see below):
                         longer = gentler, but needs more room before the box,
                         so raise trigger_distance with it.  Default 1.2 m.
                         Rule of thumb: trigger_distance >= change_length + 0.8.
+  obstacle1_at, obstacle2_at [m]   where the boxes are along the track,
+                        counted from where the robot starts (defaults 4.0 and
+                        8.0).  A reading only counts if travel + distance puts
+                        the object within position_tolerance (1.3 m: the boxes are
+                        placed +-1 m, plus 0.3 m odometry / sensor error) of the
+                        box expected next; anything else (floor / wall echoes,
+                        the box already passed) is ignored and logged.
 
 Debugging live (e.g. in ./robot.sh drive, pushing the robot by keyboard):
   ros2 topic echo /amr/lane_state              # START / SWITCH_LEFT / ...
   ros2 topic echo /amr/obstacle_distance       # what the state machine sees
   ros2 param set /lane_manager trigger_distance 1.8
   ros2 param set /lane_manager change_length 1.4
-  ros2 service call /lane_manager/reset std_srvs/srv/Trigger   # back to START
+  ros2 param set /lane_manager obstacle1_at 3.5
+  ros2 service call /lane_manager/reset std_srvs/srv/Trigger   # back to START,
+                                               # travel = 0 here (the start line)
 The state changes are also in the launch output ("START -> SWITCH_LEFT ...").
 """
 
@@ -63,6 +72,8 @@ LANE_SPACING = 0.42     # m between lane centers
 STRAIGHT = math.radians(5.0)   # heading counted as "back along the lane"
 REARM = 0.5             # m after a finished change before the next obstacle
 ARM = 0.05              # m of travel before anything counts
+MEDIAN_DELAY = 0.3      # s, lag of obstacle_detector (median of 10 at 15 Hz):
+                        # the box is this much travel closer than it reads
 
 START, SWITCH_LEFT, SWITCH_RIGHT, IDLE = 'START', 'SWITCH_LEFT', 'SWITCH_RIGHT', 'IDLE'
 NEXT = {START: SWITCH_LEFT, SWITCH_LEFT: SWITCH_RIGHT}
@@ -74,10 +85,17 @@ class LaneManager(Node):
         super().__init__('lane_manager')
         self.trigger = self.declare_parameter('trigger_distance', 2.0).value  # m
         self.length = self.declare_parameter('change_length', 1.2).value      # m
+        # where the boxes are along the track (from the start), +- tolerance
+        self.expected = {
+            START: self.declare_parameter('obstacle1_at', 4.0).value,         # m
+            SWITCH_LEFT: self.declare_parameter('obstacle2_at', 8.0).value}   # m
+        self.tolerance = self.declare_parameter('position_tolerance', 1.3).value  # m: boxes +-1 m, +0.3 for odometry/sensor error
+        self.last_ignored = -math.inf
 
         self.travel = 0.0               # path length since start
         self.heading = None             # rad, None = no /amr/state
         self.position = None
+        self.speed = 0.0                # m/s, from odometry
         self.go = None
         self.reset()
         self.add_on_set_parameters_callback(self.on_params)
@@ -107,7 +125,8 @@ class LaneManager(Node):
 
     def on_params(self, params):
         for p in params:
-            if p.name in ('trigger_distance', 'change_length'):
+            if p.name in ('trigger_distance', 'change_length', 'obstacle1_at',
+                          'obstacle2_at', 'position_tolerance'):
                 if not isinstance(p.value, (int, float)) or p.value <= 0:
                     return SetParametersResult(successful=False,
                                                reason=f'{p.name} must be > 0 (metres)')
@@ -116,13 +135,22 @@ class LaneManager(Node):
                 self.trigger = float(p.value)
             elif p.name == 'change_length':
                 self.length = float(p.value)
+            elif p.name == 'obstacle1_at':
+                self.expected[START] = float(p.value)
+            elif p.name == 'obstacle2_at':
+                self.expected[SWITCH_LEFT] = float(p.value)
+            elif p.name == 'position_tolerance':
+                self.tolerance = float(p.value)
             else:
                 continue
             self.get_logger().info(f'{p.name} set to {p.value} m')
         return SetParametersResult(successful=True)
 
     def on_reset(self, request, response):
-        self.get_logger().info(f'{self.state} -> {START} at {self.travel:.2f} m: reset')
+        self.get_logger().info(f'{self.state} -> {START} at {self.travel:.2f} m: '
+                               'reset (travel counts from here: put the robot '
+                               'at the start line)')
+        self.travel = 0.0
         self.reset()
         response.success, response.message = True, 'state START, right lane'
         return response
@@ -148,6 +176,7 @@ class LaneManager(Node):
         step = 0.0 if self.position is None else math.dist(here, self.position)
         self.position = here
         self.travel += step
+        self.speed = abs(msg.twist.twist.linear.x)
         if not self.changing:
             return
         self.driven += step
@@ -163,9 +192,22 @@ class LaneManager(Node):
             self.get_logger().info(f'{self.state} done at {self.travel:.2f} m')
 
     def on_obstacle(self, msg: Float32) -> None:
-        if (self.state in NEXT and not self.changing
-                and self.travel >= self.armed_at and msg.data < self.trigger):
-            self.enter(NEXT[self.state], f'obstacle at {msg.data:.2f} m')
+        if (self.state not in NEXT or self.changing
+                or self.travel < self.armed_at or not msg.data < self.trigger):
+            return
+        # where along the track is it?  Only boxes near the expected place count
+        place = self.travel + msg.data - self.speed * MEDIAN_DELAY
+        expected = self.expected[self.state]
+        if abs(place - expected) > self.tolerance:
+            if self.travel - self.last_ignored > 0.3:      # log every 0.3 m at most
+                self.last_ignored = self.travel
+                self.get_logger().info(
+                    f'{self.state}: ignored {msg.data:.2f} m at {self.travel:.2f} m '
+                    f'(object at {place:.2f} m, expected {expected:.1f} '
+                    f'+- {self.tolerance:.1f} m)')
+            return
+        self.enter(NEXT[self.state], f'obstacle at {msg.data:.2f} m '
+                                     f'(track position {place:.2f} m)')
 
     def publish(self) -> None:
         self.shift_pub.publish(Float32(data=float(self.shift)))
