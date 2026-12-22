@@ -47,8 +47,8 @@ GOAL = {SWITCH_LEFT: LANE_SPACING, SWITCH_RIGHT: 0.0}
 class LaneManager(Node):
     def __init__(self):
         super().__init__('lane_manager')
-        self.trigger = self.declare_parameter('trigger_distance', 1.5).value  # m
-        self.length = self.declare_parameter('change_length', 0.7).value      # m
+        self.trigger = self.declare_parameter('trigger_distance', 2.0).value  # m
+        self.length = self.declare_parameter('change_length', 1.2).value      # m
 
         self.state = START
         self.shift = 0.0

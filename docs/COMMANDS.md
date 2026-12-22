@@ -48,8 +48,8 @@ ros2 launch amr_robot mission2.launch.py gui:=true
 | `obstacle1_distance` / `obstacle2_distance` | `4.0` / `8.0` | box front faces from the start line [m] |
 | `obstacles` | `true` | `false` = empty road |
 | `obstacle_color` | `0.6 0.45 0.25` | box colour |
-| `trigger_distance` | `1.5` | change lane when the filtered ultrasonic (readings under 1 m dropped, median of 10) is closer than this [m] |
-| `change_length` | `0.7` | travel used for a lane change [m] |
+| `trigger_distance` | `2.0` | change lane when the filtered ultrasonic (readings under 1 m dropped, median of 10) is closer than this [m] |
+| `change_length` | `1.2` | travel used for a lane change [m] |
 | `enable_control` | `true` | `false` = no pure pursuit |
 
 `gui`, `tuning`, `estimator` and `start_*` work as in Mission 1. Measure a run (pass the

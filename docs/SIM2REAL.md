@@ -270,6 +270,13 @@ the camera driver must stamp images at capture. If the robot weaves, raise
   drops readings under 1 m and takes the median of 10; the change triggers
   under 1.5 m. A change is latched until the IMU heading is back under 5 deg
   (Gazebo: ~1.4 m after the start, 29 deg peak), then 0.5 m before the next.
+- 2026-12-21 field runs: the state machine triggered at 1.43-1.50 m every
+  time, but with the 0.7 m change the robot turned to 32-45 deg (Gazebo 29),
+  the camera lost the tapes for 1.5-3 s, then took the wrong tape (half-lane
+  jump) and steered at the tape. Only the run that peaked under 30 deg made
+  it. Now trigger 2.0 m + change 1.2 m: Gazebo peak 24 deg, boxes cleared by
+  13-16 cm, also with boxes 2.5 m apart (field: about 2.9 m). The sensor
+  tracks a box from about 2.3 m on the field.
   The run CSV now has `obstacle_cm`, `lane_shift_cm`, `stop` columns.
 - One forward sensor cannot see whether the other lane is free.
 
