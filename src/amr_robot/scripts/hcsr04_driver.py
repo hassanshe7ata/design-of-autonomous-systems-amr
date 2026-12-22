@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """HC-SR04 ultrasonic sensor on Raspberry Pi GPIO (real robot, Mission 2).
 
-    /amr/range  sensor_msgs/Range, 15 Hz; inf = no echo (as ultrasonic_sim.py)
+    /amr/range  sensor_msgs/Range, 25 Hz; inf = no echo (as ultrasonic_sim.py)
+
+25 Hz (40 ms) is the fastest safe rate: with no echo the module holds its
+echo pin high for about 38 ms and ignores a new trigger until then.
 
 Each cycle publishes the echo of the previous trigger, then triggers again.
 The echo edges are timed by lgpio in the kernel (nanosecond ticks), so
@@ -38,7 +41,7 @@ class HCSR04Driver(Node):
         chip = p('gpio_chip', 0).value
         self.trigger = p('trigger_pin', 11).value
         self.echo = p('echo_pin', 8).value
-        rate = p('rate', 15.0).value
+        rate = p('rate', 25.0).value
         self.min_range = p('min_range', 0.03).value
         self.max_range = p('max_range', 4.0).value
         self.fov = p('field_of_view', 0.26).value

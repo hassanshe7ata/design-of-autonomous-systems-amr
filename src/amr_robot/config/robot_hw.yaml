@@ -62,7 +62,8 @@ hcsr04_driver:
                               # 5 V -> 3.3 V divider.  SPI must be off
                               # (dtparam=spi=off in /boot/firmware/config.txt):
                               # SPI holds GPIO8 as its chip select
-    rate: 15.0                # Hz
+    rate: 25.0                # Hz: max ~25 (the module holds echo ~38 ms
+                              # when nothing returns)
     min_range: 0.03           # m
     max_range: 4.0            # m
     field_of_view: 0.26       # rad

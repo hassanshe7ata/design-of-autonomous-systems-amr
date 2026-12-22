@@ -41,6 +41,7 @@ Signs (ROS: +angular.z = CCW = left):
     e > 0 (lane right of image) -> alpha < 0 -> omega < 0 -> turn right.
 """
 
+import collections
 import math
 import os
 import time
@@ -50,7 +51,8 @@ from nav_msgs.msg import Odometry
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
-from std_msgs.msg import Bool, Float32
+from sensor_msgs.msg import Range
+from std_msgs.msg import Bool, Float32, String
 
 # --- geometry (must match amr_robot.urdf camera) ---------------------
 IMAGE_WIDTH = 640.0
@@ -72,6 +74,8 @@ MAX_WHEEL_SPEED = 16.5  # rad/s, 210 rpm motor under load (~75 % of 22.0)
 ALPHA_E = 0.80          # EMA on vision error (no D term at all)
 CONTROL_RATE = 20.0     # Hz
 STALE_TIMEOUT = 0.5     # s without lane error -> stop
+CAMERA_FRESH = 0.2      # s, run log: camera detection counted as current
+LANE_STATES = {'START': 0, 'SWITCH_LEFT': 1, 'SWITCH_RIGHT': 2, 'IDLE': 3}
 
 # --- end of the course (odometry travel along the lane, from go) -----
 FINISH_DISTANCE = 10.3   # m: full speed up to here, then brake (stops ~0.35 m later).
@@ -126,12 +130,17 @@ class PurePursuitController(Node):
         self.run_log = self.declare_parameter('run_log', '').value
         self.rows, self.state, self.measured = [], (math.nan, math.nan), (0.0, 0.0)
         self.obstacle, self.shift = math.inf, 0.0   # Mission 2 columns
+        self.range, self.lane_state, self.tapes = math.inf, -1, 0
         if self.run_log:
             self.create_subscription(Vector3Stamped, '/amr/state', self.on_state, 10)
             self.create_subscription(Float32, '/amr/obstacle_distance', lambda m:
                                      setattr(self, 'obstacle', m.data), 10)
             self.create_subscription(Float32, '/amr/lane_shift', lambda m:
                                      setattr(self, 'shift', m.data), 10)
+            self.create_subscription(Range, '/amr/range', lambda m:
+                                     setattr(self, 'range', m.range), 10)
+            self.create_subscription(String, '/amr/lane_state', lambda m: setattr(
+                self, 'lane_state', LANE_STATES.get(m.data, -1)), 10)
         self.error = 0.0
         self.last_error_time = None
         self.e_f = 0.0
@@ -146,6 +155,9 @@ class PurePursuitController(Node):
             depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
         self.create_subscription(
             Odometry, '/amr/diff_drive_base_controller/odom', self.on_odom, 10)
+        # simulation test only: delay every command (0 = off, the robot's value)
+        self.output_delay = self.declare_parameter('output_delay', 0.0).value
+        self.delayed = collections.deque()
         self.cmd_pub = self.create_publisher(
             TwistStamped, '/amr/diff_drive_base_controller/cmd_vel', 10)
         self.create_timer(1.0 / CONTROL_RATE, self.on_timer)
@@ -179,6 +191,7 @@ class PurePursuitController(Node):
 
     def on_pose(self, msg: Vector3Stamped) -> None:
         self.lane_angle, self.lane_time = msg.vector.y, time.monotonic()
+        self.tapes = int(msg.vector.z)
 
     def on_stop(self, msg: Bool) -> None:
         self.stop = msg.data
@@ -198,7 +211,7 @@ class PurePursuitController(Node):
 
         if (self.stop or not self.go or now - self.start_time < WARMUP_TIME
                 or self.finished):
-            self.cmd_pub.publish(cmd)           # zero: the driver brakes evenly
+            self.send(cmd)           # zero: the driver brakes evenly
             if self.finished and self.rows:
                 self.record(now, 0.0, 0.0)      # log the braking too
                 if abs(self.measured[0]) < 0.01:
@@ -213,7 +226,9 @@ class PurePursuitController(Node):
                 # the tapes have ended: straight on to the finish at full speed
                 cmd.twist.linear.x = float(self.speed)
                 self.record(now, self.speed, 0.0)
-            self.cmd_pub.publish(cmd)
+            else:
+                self.record(now, 0.0, 0.0, lane_ok=False)   # lane lost: logged
+            self.send(cmd)
             return
 
         self.e_f += ALPHA_E * (self.error - self.e_f)
@@ -243,19 +258,34 @@ class PurePursuitController(Node):
 
         cmd.twist.linear.x = float(speed)
         cmd.twist.angular.z = float(steer)
-        self.cmd_pub.publish(cmd)
+        self.send(cmd)
         self.record(now, speed, steer)
+
+    def send(self, cmd) -> None:
+        """Publish the command, or (simulation test only, output_delay > 0)
+        hold it back that long to mimic the real robot's slower response."""
+        if self.output_delay <= 0.0:
+            self.cmd_pub.publish(cmd)
+            return
+        now = self.get_clock().now().nanoseconds * 1e-9
+        self.delayed.append((now, cmd))
+        while self.delayed and now - self.delayed[0][0] >= self.output_delay - 1e-3:
+            self.cmd_pub.publish(self.delayed.popleft()[1])
 
     def on_state(self, msg: Vector3Stamped) -> None:
         self.state = (msg.vector.x, msg.vector.y)
 
-    def record(self, now, speed, steer) -> None:
+    def record(self, now, speed, steer, lane_ok=True) -> None:
         if self.run_log:
+            fresh = (self.lane_time is not None
+                     and time.monotonic() - self.lane_time < CAMERA_FRESH)
             self.rows.append((now, self.travel, self.state[0] * 100.0,
                               math.degrees(self.state[1]), self.e_f, speed, steer,
                               *self.measured,
                               min(self.obstacle, 9.99) * 100.0, self.shift * 100.0,
-                              float(self.stop)))
+                              float(self.stop),
+                              min(self.range, 9.99) * 100.0, self.lane_state,
+                              self.tapes if fresh else 0, float(fresh), float(lane_ok)))
 
     def save_run(self) -> None:
         """The run as CSV, written when it ends (not while driving)."""
@@ -265,8 +295,12 @@ class PurePursuitController(Node):
         path = os.path.join(self.run_log, time.strftime('run_%m-%d_%H-%M-%S.csv'))
         try:
             with open(path, 'w') as f:
+                # lane_state: 0 START, 1 SWITCH_LEFT, 2 SWITCH_RIGHT, 3 IDLE,
+                # -1 none; tapes: tapes the camera used (0 = no fresh frame);
+                # camera_ok: fresh camera lane; lane_ok: 0 = lane lost, robot held
                 f.write('t,travel_m,d_cm_left,heading_deg_left,lane_error,v_cmd,w_cmd,'
-                        'v_wheels,w_wheels,obstacle_cm,lane_shift_cm,stop\n')
+                        'v_wheels,w_wheels,obstacle_cm,lane_shift_cm,stop,'
+                        'range_cm,lane_state,tapes,camera_ok,lane_ok\n')
                 for r in rows:
                     f.write(','.join(f'{x:.3f}' for x in (r[0] - rows[0][0], *r[1:])) + '\n')
         except OSError as e:

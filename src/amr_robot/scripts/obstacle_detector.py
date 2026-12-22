@@ -8,7 +8,9 @@
 
 Filter: readings under min_distance (1 m) count as "nothing" (on the field
 the HC-SR04 sees the granite floor / tape at 0.65-1.0 m all the time), then
-the median of the last 10.  A box is seen from about 1.5 m, so it is
+the median of the last 10 (0.4 s at 25 Hz: a box must give 6 of 10).
+Window 20 was tested in Gazebo with field-like echoes: it triggered
+0.15-0.3 m later and once hit the second box; 10 cleared both by 16-20 cm.  A box is seen from about 1.5 m, so it is
 reported before it is 1 m away.
 """
 

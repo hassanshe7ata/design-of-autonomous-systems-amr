@@ -72,7 +72,9 @@ LANE_SPACING = 0.42     # m between lane centers
 STRAIGHT = math.radians(5.0)   # heading counted as "back along the lane"
 REARM = 0.5             # m after a finished change before the next obstacle
 ARM = 0.05              # m of travel before anything counts
-MEDIAN_DELAY = 0.3      # s, lag of obstacle_detector (median of 10 at 15 Hz):
+MEDIAN_DELAY = 0.38     # s, lag of obstacle_detector (median of 10 at 25 Hz):
+                        # nominal 0.18 s, but floor / stray echoes delay the
+                        # median more; 0.38 put Gazebo boxes within 0.04 m:
                         # the box is this much travel closer than it reads
 
 START, SWITCH_LEFT, SWITCH_RIGHT, IDLE = 'START', 'SWITCH_LEFT', 'SWITCH_RIGHT', 'IDLE'

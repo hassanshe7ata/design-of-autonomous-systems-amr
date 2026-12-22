@@ -140,7 +140,8 @@ def setup(context):
     if use_filter:
         actions.append(node('state_estimator.py', tuning, camera_yaml, hardware, look))
     if flag('ultrasonic'):
-        actions.append(node('obstacle_detector.py'))
+        actions.append(node('obstacle_detector.py',
+                            {'window': int(arg('ultrasonic_window'))}))
 
     # --- control -------------------------------------------------------------
     if lane_manager:
@@ -196,6 +197,8 @@ def generate_launch_description():
         DeclareLaunchArgument('camera_sensor_mode', default_value='1296:972',
                               description='libcamera sensor mode "width:height" (OV5647: '
                                           '1296:972 full view; 640:480 failed on our module)'),
+        DeclareLaunchArgument('ultrasonic_window', default_value='10',
+                              description='obstacle_detector: median of this many readings'),
         DeclareLaunchArgument('lane_manager', default_value='true',
                               description='drive mode: also run the Mission 2 lane '
                                           'manager (two-lane detector) for debugging'),

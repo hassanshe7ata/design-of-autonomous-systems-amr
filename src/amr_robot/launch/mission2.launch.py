@@ -81,6 +81,15 @@ def generate_launch_description():
                               description='Change lane when an obstacle is this close [m]'),
         DeclareLaunchArgument('change_length', default_value='1.2',
                               description='Travel used for a lane change [m]'),
+        DeclareLaunchArgument('ultrasonic_model', default_value='field',
+                              description='field: real HC-SR04 on the granite '
+                                          '(+-20 deg cone, floor and stray echoes); '
+                                          'ideal: narrow and clean'),
+        DeclareLaunchArgument('ultrasonic_window', default_value='10',
+                              description='obstacle_detector median window (readings)'),
+        DeclareLaunchArgument('cmd_delay', default_value='0.0',
+                              description='Delay of every pure pursuit command [s]: '
+                                          'mimics the real robot overshooting in turns'),
         estimator_argument(),
         supervisor_argument(),
         DeclareLaunchArgument('enable_control', default_value='true',
@@ -90,14 +99,16 @@ def generate_launch_description():
         OpaqueFunction(function=spawn_obstacles),
         *supervisor_actions(),
         node('lane_detector.py', tuning, camera, {'two_lane': True}),
-        node('ultrasonic_sim.py'),
-        node('obstacle_detector.py'),
+        node('ultrasonic_sim.py', {'model': LaunchConfiguration('ultrasonic_model')}),
+        node('obstacle_detector.py', {'window': ParameterValue(
+            LaunchConfiguration('ultrasonic_window'), value_type=int)}),
         node('lane_manager.py', {
             'trigger_distance': number('trigger_distance'),
             'change_length': number('change_length'),
         }),
         node('state_estimator.py', tuning, camera,
              condition=IfCondition(LaunchConfiguration('estimator'))),
-        node('pure_pursuit_controller.py', tuning, camera, {'error_topic': error_topic()},
+        node('pure_pursuit_controller.py', tuning, camera,
+             {'error_topic': error_topic(), 'output_delay': number('cmd_delay')},
              condition=IfCondition(LaunchConfiguration('enable_control'))),
     ])

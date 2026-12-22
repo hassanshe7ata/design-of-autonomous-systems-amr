@@ -283,6 +283,18 @@ the camera driver must stamp images at capture. If the robot weaves, raise
   1.3 m of the expected box (4 m, 8 m; boxes are placed +-1 m). Gazebo:
   boxes at 3.0/3.2/4.0/4.8/5.0 m (second 4 m later) all cleared by 12-16 cm,
   position estimate within 0.12 m.
+- Ultrasonic now 25 Hz (the module holds echo ~38 ms with no echo: the
+  limit). Median window: 20 was tested and rejected (Gazebo field model +
+  0.2 s command delay: triggers 0.15-0.3 m later, once hit box 2); 10 at
+  25 Hz cleared boxes at 3/4/5 m (second 4 m later) by 16-20 cm.
+- Run CSV columns added: range_cm (raw sensor), lane_state (0 START,
+  1 SWITCH_LEFT, 2 SWITCH_RIGHT, 3 IDLE), tapes, camera_ok, lane_ok; rows are
+  now written while the lane is lost too (lane_ok 0), so gaps are visible.
+- Gazebo field mode (mission2.launch.py): ultrasonic_model:=field (default)
+  and cmd_delay:=0.2 reproduce the field overshoot (39 deg). Gazebo does NOT
+  reproduce the camera losing the tapes at that angle: its image is clean.
+  The floor/stray echo rates of the field model are estimates; calibrate
+  them from range_cm in the next field CSVs.
   The run CSV now has `obstacle_cm`, `lane_shift_cm`, `stop` columns.
 - One forward sensor cannot see whether the other lane is free.
 

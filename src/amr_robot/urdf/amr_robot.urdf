@@ -288,14 +288,16 @@
     <sensor name="amr_ultrasonic" type="gpu_lidar">
       <topic>/amr/scan_raw</topic>
       <gz_frame_id>ultrasonic_link</gz_frame_id>
-      <update_rate>15</update_rate>
+      <update_rate>25</update_rate>
       <always_on>true</always_on>
+      <!-- +-20 deg like the real HC-SR04 cone; ultrasonic_sim.py uses only
+           the middle +-7.5 deg in its 'ideal' model -->
       <lidar>
         <scan>
           <horizontal>
-            <samples>15</samples>
-            <min_angle>-0.13</min_angle>
-            <max_angle>0.13</max_angle>
+            <samples>41</samples>
+            <min_angle>-0.35</min_angle>
+            <max_angle>0.35</max_angle>
           </horizontal>
         </scan>
         <range>

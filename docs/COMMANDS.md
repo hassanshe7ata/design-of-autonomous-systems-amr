@@ -49,6 +49,9 @@ ros2 launch amr_robot mission2.launch.py gui:=true
 | `obstacles` | `true` | `false` = empty road |
 | `obstacle_color` | `0.6 0.45 0.25` | box colour |
 | `trigger_distance` | `2.0` | change lane when the filtered ultrasonic (readings under 1 m dropped, median of 10) is closer than this [m] |
+| `ultrasonic_model` | `field` | `field`: like the real HC-SR04 on the granite (+-20 deg cone, floor echoes 0.65-1.0 m, stray echoes 1.5-2.5 m); `ideal`: narrow and clean |
+| `ultrasonic_window` | `10` | median of this many readings (also on the robot) |
+| `cmd_delay` | `0.0` | delay every pure pursuit command [s]; `0.2` makes Gazebo overshoot like the real robot (39 deg with the old 0.7 m change, field 32-45) |
 | `change_length` | `1.2` | travel used for a lane change [m] |
 | `enable_control` | `true` | `false` = no pure pursuit |
 
@@ -159,7 +162,8 @@ the emergency stop.
 | `motors` | `true` | `md02_driver.py`: cmd_vel -> MD02 board, encoders -> odom, `/amr/wheel_counts` |
 | `imu` | `true` | `mpu6050_driver.py` -> `/amr/imu` (stand still 2 s at start: gyro bias) |
 | `camera` | `libcamera` | `libcamera` (camera_ros), `v4l2` (v4l2_camera) or `none` -> `/amr/camera` |
-| `ultrasonic` | `true` | `hcsr04_driver.py` -> `/amr/range` (needs python3-lgpio) |
+| `ultrasonic` | `true` | `hcsr04_driver.py` -> `/amr/range`, 25 Hz (needs python3-lgpio) |
+| `ultrasonic_window` | `10` | `obstacle_detector` median window |
 | `estimator` | `true` | Kalman filter (only with camera and IMU) |
 | `supervisor` | `false` | supervisor, rosbridge, page (localhost only); off by default, it takes CPU from the lane detector. Monitor with `ros2 topic echo/hz` over SSH instead |
 | `wait_for_go` | `true` | missions: pure pursuit holds still until Enter in the console |
