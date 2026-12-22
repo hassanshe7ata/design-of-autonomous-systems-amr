@@ -36,8 +36,12 @@ lane_manager.py is true while one is driven):
             slides to the other lane on IMU + encoders alone (the target comes
             from /amr/lane_shift, measured from where the camera last put the
             robot).  At 30-45 deg the real camera loses the tapes and relocks
-            on the wrong one; blind, that cannot disturb the change.  After it,
-            the camera takes over again, matched to the estimate.
+            on the wrong one; blind, that cannot disturb the change.  After it
+            the estimate is trusted fully: the robot drives on it until the
+            camera is back (no time limit), and camera readings only correct it
+            gradually (no outlier gate, no restart from the camera) until the
+            next lane change.  The lane detector matches the tapes to the
+            estimate, so the camera cannot pull it onto the wrong tape.
     coast   the camera is used, and while changing the estimate carries on
             for up to CHANGE_COAST s without it (instead of coast_time)
     camera  as before: the camera is used, coast_time also while changing
@@ -115,8 +119,10 @@ class LaneKalman:
         while self.steps and self.steps[0][0] < t - HISTORY:
             self.steps.popleft()
 
-    def update_lane(self, t, d, theta, tapes):
-        """Camera measurement taken at time t (may be in the past)."""
+    def update_lane(self, t, d, theta, tapes, trust=False):
+        """Camera measurement taken at time t (may be in the past).
+        trust: always a normal correction (no outlier gate, never a restart
+        from the camera): the estimate is the reference."""
         replay = []
         while self.steps and self.steps[-1][0] > t:
             step = self.steps.pop()
@@ -126,7 +132,7 @@ class LaneKalman:
         z = np.array([d, theta])
         r = np.diag((self.r * (1.0 if tapes >= 2 else 2.0)) ** 2)
         accepted = self.ready and self._correct(
-            H_LANE, z - H_LANE @ self.x, r, CHI2_GATE)
+            H_LANE, z - H_LANE @ self.x, r, None if trust else CHI2_GATE)
         if not accepted:
             self.rejects += 1
             if not self.ready or self.rejects > MAX_REJECTS:
@@ -162,6 +168,7 @@ class StateEstimator(Node):
         if self.mode not in ('blind', 'coast', 'camera'):
             raise ValueError(f'lane_change:={self.mode}: use blind, coast or camera')
         self.changing = False
+        self.after_blind = None         # time a blind change ended, until the next
         self.filter = LaneKalman(
             p('sigma_d', 0.02).value, p('sigma_theta', 0.04).value,
             p('q_d', 0.02).value, p('q_theta', 0.015).value,
@@ -193,8 +200,9 @@ class StateEstimator(Node):
 
     def on_changing(self, msg: Bool) -> None:
         if self.changing and not msg.data and self.mode == 'blind':
-            # change done: the camera has coast_time from now to come back
-            self.filter.last_lane = max(self.filter.last_lane, self.filter.t or 0.0)
+            self.after_blind = self.filter.t or 0.0     # change done
+        elif msg.data:
+            self.after_blind = None
         self.changing = msg.data
 
     def on_imu(self, msg: Imu) -> None:
@@ -204,6 +212,8 @@ class StateEstimator(Node):
         coast = self.coast
         if self.changing and self.mode == 'blind':
             coast = math.inf                # the camera is not used
+        elif self.after_blind is not None and self.filter.last_lane <= self.after_blind:
+            coast = math.inf                # after it: on the estimate until the camera is back
         elif self.changing and self.mode == 'coast':
             coast = CHANGE_COAST
         lost = not ready or t - self.filter.last_lane > coast
@@ -223,7 +233,7 @@ class StateEstimator(Node):
             return                          # blind lane change
         lane_y, lane_angle = msg.vector.x, msg.vector.y
         self.filter.update_lane(t, -lane_y * math.cos(lane_angle), -lane_angle,
-                                int(msg.vector.z))
+                                int(msg.vector.z), trust=self.after_blind is not None)
 
     def on_raw_error(self, msg: Float32) -> None:
         if self.filter.t is None or self.now() - self.filter.t > IMU_TIMEOUT:
