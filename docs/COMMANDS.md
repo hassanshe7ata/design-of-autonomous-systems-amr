@@ -166,12 +166,13 @@ the emergency stop.
 | `camera` | `libcamera` | `libcamera` (camera_ros), `v4l2` (v4l2_camera) or `none` -> `/amr/camera` |
 | `ultrasonic` | `true` | `hcsr04_driver.py` -> `/amr/range`, 25 Hz (needs python3-lgpio) |
 | `ultrasonic_window` | `10` | `obstacle_detector` median window |
+| `lane_manager` | `true` | drive mode: also run the Mission 2 lane manager and two-lane detector, to debug the state machine while driving by keyboard |
 | `estimator` | `true` | Kalman filter (only with camera and IMU) |
 | `supervisor` | `false` | supervisor, rosbridge, page (localhost only); off by default, it takes CPU from the lane detector. Monitor with `ros2 topic echo/hz` over SSH instead |
 | `wait_for_go` | `true` | missions: pure pursuit holds still until Enter in the console |
 | `forward_speed` | `1.0` | mission cruise speed as a share of the top speed: `1` = all the motors give, `0.5` = half. Below 1 it is a share of `top_speed_start` (0.74 m/s, `config/robot_hw.yaml`) |
 | `lookahead` | `0.55` | look-ahead distance [m] for lane detector, Kalman filter and pure pursuit; the simulation uses the same 0.55 (`config/tuning_robust.yaml`) |
-| `tuning`, `trigger_distance`, `change_length` | as in simulation | |
+| `tuning`, `trigger_distance`, `change_length`, `lane_change` | as in simulation | `lane_change:=coast` or `camera` to compare with the default blind lane change |
 
 A device that is switched off or whose package is missing is skipped; the
 launch prints `not started: ...`. On the Pi `env.sh` keeps ROS traffic on the
@@ -285,7 +286,7 @@ Live changes last until the launch ends; put good values on the command line
 
 `/amr/lane_error` (-1..1, NaN = lane lost), `/amr/lane_pose`, `/amr/imu`,
 `/amr/imu_raw`, `/amr/range`, `/amr/obstacle_distance`, `/amr/lane_shift`,
-`/amr/stop`, `/amr/lane_state` (Mission 2 state), `/amr/lane_error_filtered`, `/amr/state` (offset, heading, gyro bias),
+`/amr/stop`, `/amr/lane_state` (Mission 2 state), `/amr/lane_changing` (true during a lane change), `/amr/lane_error_filtered`, `/amr/state` (offset, heading, gyro bias),
 `/amr/diff_drive_base_controller/odom`, `/amr/ground_truth`, `/amr/camera_debug`
 
 ## Notes
